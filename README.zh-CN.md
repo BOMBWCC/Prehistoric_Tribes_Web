@@ -28,6 +28,7 @@ npm run build        # 类型检查 + 打包到 web/dist/
 cd web
 npm test             # 函数测试：scripts/verify-*.mjs，逐个检查移植的原版方法
 npm run scenarios    # 场景测试：tests/scenarios/*.mjs，在无头 Chrome 里玩一局，检查玩法和界面
+npm run scenarios -- touch-map BUG-085  # 检查触屏下令、面板响应和低血量显示
 ```
 
 场景测试要用本机装的 Google Chrome；可以只跑名字里带某个词的，例如 `npm run scenarios -- build hut`。
@@ -122,7 +123,7 @@ docs/translation-zh-CN.json   原版自己的几个画面用的中文
 | 文件 | 管什么 |
 |---|---|
 | `WideScreen.ts` | 屏幕和视野：视野位置、拖动、缩放、屏幕坐标换算成格子 |
-| `TouchControls.ts` | 触屏和鼠标：点、拖、长按框选，把手势变成游戏命令 |
+| `TouchControls.ts`, `TouchMap.ts` | 地图点选和下令直接使用单位编号或地图格坐标，拖动视野不会改变放置目标。电脑上用鼠标操作，方向键和回车不会激活地图光标。 |
 | `Hud.ts` | 游戏中的界面：顶栏、建造按钮和建造列表、命令按钮（全员备战、集结、村民名单、小地图）、建筑面板、村民面板、编队、放置建筑和旗子、选族长、游戏菜单 |
 | `StartMenu.ts` | 开始菜单：战役 / 自定义、难度、地图、语言、声音 |
 | `StoryHud.ts` | 剧情和对话的播放、底部对话框、村民回话、胜负结算页 |

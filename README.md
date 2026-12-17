@@ -28,6 +28,7 @@ npm run build        # type check + bundle into web/dist/
 cd web
 npm test             # function tests: scripts/verify-*.mjs, one per ported original method
 npm run scenarios    # scenario tests: tests/scenarios/*.mjs, play a game in headless Chrome and check the rules and the UI
+npm run scenarios -- touch-map BUG-085  # Check direct orders, panel response and low-health bars
 ```
 
 The scenario tests use the Google Chrome installed on your machine. To run only some, give words from their names, e.g. `npm run scenarios -- build hut`.
@@ -122,7 +123,7 @@ Paths are relative to `web/src/`. A `Legacy*.ts` file is a line-by-line translat
 | File | What it does |
 |---|---|
 | `WideScreen.ts` | the screen and the view: where it looks, dragging, zooming, screen points to tiles |
-| `TouchControls.ts` | touch and mouse: taps, drags, press-and-drag selection, turning gestures into game orders |
+| `TouchControls.ts`, `TouchMap.ts` | Map taps use unit IDs or world tiles. Panning keeps a placement preview on its chosen tile. On desktop, use the mouse. Arrow keys and Enter do not activate a map cursor. |
 | `Hud.ts` | the in-game interface: top bar, build button and list, command button (call to arms, form up, villagers, mini map), building panel, villager panel, squads, placing buildings and flags, choosing a chief, game menu |
 | `StartMenu.ts` | the start menu: campaign / custom, difficulty, maps, language, sound |
 | `StoryHud.ts` | playing story and dialogue, the bottom dialogue box, villagers' replies, the win / lose and score pages |

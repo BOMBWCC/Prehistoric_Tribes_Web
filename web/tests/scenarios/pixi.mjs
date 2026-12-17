@@ -401,7 +401,8 @@ export default [
       await t.until(() => window.__prehistoricPixiMap.chunks?.length > 0, { max: 400, chunk: 10, what: "the WebGL map" });
       const box = await t.eval(() => {
         const g = window.__prehistoricRuntime.game;
-        g.boxSelecting = true; g.boxAnchorColumn = g.cameraColumn + g.cursorColumn - 2; g.boxAnchorRow = g.cameraRow + g.cursorRow - 2;
+        g.boxSelecting = true; g.boxAnchorColumn = g.cameraColumn + 2; g.boxAnchorRow = g.cameraRow + 2;
+        __prehistoricRuntime.touchMap.boxEnd = { x: g.boxAnchorColumn + 2, y: g.boxAnchorRow + 2 };
         S.step(1);
         const map = window.__prehistoricPixiMap;
         const green = map.box.children[4];

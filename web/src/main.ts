@@ -2,7 +2,7 @@ import "./styles.css";
 import { LogicalCanvas } from "./platform/Canvas";
 import { loadOriginalArt, loadOriginalResources } from "./ResourceBootstrap";
 import { FixedLoop } from "./platform/FixedLoop";
-import { attachOriginalKeyboard, isPlayKey, KeyState } from "./platform/Input";
+import { attachOriginalKeyboard, KeyState } from "./platform/Input";
 import { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { attachTouchControls } from "./TouchControls";
 import { WideScreen } from "./WideScreen";
@@ -69,15 +69,16 @@ function refreshDebugOverlay(): void {
 }
 refreshDebugOverlay();
 const keys = new KeyState();
-const detachKeyboard = attachOriginalKeyboard(window, keys);
+const detachKeyboard = attachOriginalKeyboard(window, keys, () => runtime.game.loopMode !== 1);
 window.addEventListener("beforeunload", detachKeyboard, { once: true });
 
 // Touch and mouse: taps and drags on the screen (TouchControls) plus the HUD buttons over it.
-const touch = attachTouchControls(screen, runtime, keys);
+const touch = attachTouchControls(screen, runtime, keys, () => {
+  // Update selection and its panel on release, without advancing the world.
+  hud.update(false);
+  hud.track();
+});
 touch.setPreselectHandler((villager, building) => pixiMap.preselect(villager, building));
-// The game's keys bring back the original's hand cursor; a tap or click takes it away again.
-window.addEventListener("keydown", (event) => { if (isPlayKey(event)) screen.touchPlay = false; });
-window.addEventListener("pointerdown", () => { screen.touchPlay = true; });
 const notify = attachAlerts(app, runtime, touch);
 const hud = attachHud(app, runtime, screen, touch, attachSettings(app, screen, runtime), attachHelp(app, runtime), notify);
 const menuHud = attachMenuHud(app, runtime, screen, touch);
@@ -303,8 +304,9 @@ function debugEnterMapViaMenu(maxTicks = 200): number {
 }
 
 /** `originals`: also load the original's image packs (the tools that measure or export its art). */
-async function debugBootWithoutSplash(options: { originals?: boolean } = {}): Promise<void> {
+async function debugBootWithoutSplash(options: { originals?: boolean; keypad?: boolean } = {}): Promise<void> {
   debugBootTookOver = true;
+  if (options.keypad) runtime.touchMap = undefined;
   screen.splash = false;
   loop.stop();
   bootStatus = "debug: loading resources";
@@ -335,7 +337,7 @@ if (isDevelopmentHost) {
     __prehistoricDebugEnterMapViaMenu: (maxTicks = 200) => debugEnterMapViaMenu(maxTicks),
     __prehistoricDebugTick: (count = 1) => { for (let i = 0; i < count; i += 1) tick(); },
     __prehistoricDebugRender: () => { render(); },
-    __prehistoricDebugBootWithoutSplash: (options?: { originals?: boolean }) => debugBootWithoutSplash(options),
+    __prehistoricDebugBootWithoutSplash: (options?: { originals?: boolean; keypad?: boolean }) => debugBootWithoutSplash(options),
     __prehistoricDebugRuntime: runtime,
     __prehistoricScreen: screen,
     __prehistoricPixiMap: pixiMap,

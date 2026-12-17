@@ -23,7 +23,7 @@ const hd = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../pub
 const MAX = 4096;
 const EDGE = 2;
 const GAP = 2;
-/** The action icons (Hud.ts actionIcon, RenderRuntime's touchAction): an <img> shows them. */
+/** The action icons (Hud.ts actionIcon, TouchMap feedback): an <img> shows them. */
 const ACTION_ICON = /^effects\/(35|41|43|44|45|46|47)-/;
 const SHEETS = [
   { name: "atlas-parts", width: 2048, dirs: /^parts(-v\d+)?\// },

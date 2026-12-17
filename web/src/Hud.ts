@@ -7,7 +7,6 @@ import { BLD_KIND, RES_KIND, UNIT_AGE, UNIT_CARRY_AMOUNT, UNIT_CARRY_KIND, UNIT_
 import type { PauseItem, TouchControls } from "./TouchControls";
 import type { WideScreen } from "./WideScreen";
 import { villagerPanelOf } from "./render/WideView";
-import { touchAction } from "./render/RenderRuntime";
 import { attachMiniMap } from "./MiniMap";
 import { hdArt } from "./render/HdArt";
 
@@ -46,7 +45,7 @@ export function attachHud(
   openSettings: () => void,
   openHelp: () => void,
   notify: (text: string, icon?: string, alert?: boolean) => void,
-): { update(): void; track(): void } {
+): { update(advance?: boolean): void; track(): void } {
   const game = runtime.game;
   const hud = document.createElement("div");
   hud.className = "hud";
@@ -339,8 +338,8 @@ export function attachHud(
 
   // ---- form up (rally) and call to arms (UI design "小地图、集结与备战", 2026-10-22; BUG-028, user
   // 2026-10-29; BUG-046, user 2026-11-02): placed like a building, with its code. The order's flag, a
-  // villager high, starts on the tile in the middle of the screen and stays on its map tile (the
-  // cursor: the original's w == 3 spot, f.s 100); dragged, it moves, and a drag elsewhere moves the
+  // villager high, starts on the tile in the middle of the screen and stays on its map tile.
+  // Dragging it moves the preview, and a drag elsewhere moves the
   // map (TouchControls). Green where it may go and red where not, ✓ at its top right (grey then), ✕ at
   // the bottom right backs out. Placed, the flag stays on its tile -- it pops, rings spread, then it
   // blinks -- until the same menu item, now with the cancel icon, cancels the order. ----
@@ -349,9 +348,6 @@ export function attachHud(
     if (!running) ordering = glyph;
     touch.command(codes);
   };
-  /** Where a rally / call to arms may go: explored ground with nothing on it but people or animals
-   *  (gridC >= 0: no water, tree, rock, resource or building). Not in the original, which takes any tile. */
-  const orderSpotOk = (x: number, y: number) => (runtime.gridC[y]?.[x] ?? -1) >= 0 && runtime.occupancyClass(x, y) !== 2;
   const orderFlag = document.createElement("div");
   orderFlag.className = "hud-order-flag";
   orderFlag.innerHTML = `<i class="ring"></i><i class="ring late"></i><img alt="">`;
@@ -858,8 +854,8 @@ export function attachHud(
 
   // ---- aiming a building's item at a villager (w == 3 with the building's bar behind it, slot 2):
   // the store's weapons (f.s = -code - 1) and the sanctuary's healing, defence, love potion
-  // (f.s 0..2). A tap on a villager marks them with the item's picture; ✓ sends the cursor there and
-  // FIRE (f.x() gives the order), then back to the building menu. ----
+  // (f.s 0..2). A tap on a villager marks them with the item's picture; ✓ applies the item directly
+  // and returns to the building menu. ----
   const prompt = promptPanel("club");
   const marker = document.createElement("img");
   marker.className = "hud-pick-marker";
@@ -880,9 +876,7 @@ export function attachHud(
     pickTarget = 0;
   };
 
-  // ---- touch play's action icon (user, 2026-10-26): the order a tap just gave (move, gather, attack,
-  // enter ... -- the original's icon beside its hand, RenderRuntime.touchAction), in HD, centred on
-  // the cursor's tile. 1.4 tiles at first; too big on the phone (user, 2026-10-27, BUG-024): 0.6 of that. ----
+  // The command flash belongs to the issued order, even if the view moves.
   const actionIcon = document.createElement("img");
   actionIcon.className = "hud-action-icon";
   actionIcon.alt = "";
@@ -909,11 +903,7 @@ export function attachHud(
   placeTick.innerHTML = img("btn-tick");
   placeTick.hidden = true;
   app.append(ghost, placeTick);
-  placeTick.addEventListener("click", () => {
-    if (ordering === "" || game.cSInt !== 100) { if (game.cRFlag) touch.pressKey(OriginalKey.FIRE); return; }
-    if (!orderSpotOk(game.cameraColumn + game.cursorColumn, game.cameraRow + game.cursorRow)) return;
-    touch.pressKey(OriginalKey.FIRE);
-  });
+  placeTick.addEventListener("click", () => touch.place());
   /** The building kind (0..11) whose site f.s places: t138[416 + kind] (S.site's table), or -1. */
   const placedKind = (s: number) => {
     const table = runtime.packedOffsets[T_BUILDING] ?? 0;
@@ -950,17 +940,15 @@ export function attachHud(
     // Shown for a moment after a tap: the order a tap gives (one tap, user 2026-10-26); with one
     // villager selected, his job's icon stays on it.
     const onMap = screen.touchPlay && game.loopMode === 1 && game.barMode === 1 && !screen.frozen;
-    const recent = performance.now() - lastTouch < ACTION_FLASH_MS;
-    // 47 is the original's icon for a second tap on the same spot (a run); since the top bar's icons
-    // came in it is the logs (BUG-024's swap), so a double tap flashed wood (BUG-083): the arrows go on.
-    const flash = recent && onMap ? (touchAction.icon === 47 ? 35 : touchAction.icon) : 0;
-    const job = !flash && onMap && screen.villagerSheet ? jobIcon(soloId) : null;
-    const icon = flash || job?.icon || 0;
-    if (icon) {
+    const feedback = runtime.touchMap?.feedback;
+    const flash = onMap && feedback && performance.now() - feedback.at < ACTION_FLASH_MS ? feedback : null;
+    const job = flash ?? (onMap && screen.villagerSheet ? jobIcon(soloId) : null);
+    const icon = job?.icon ?? 0;
+    if (job && icon) {
       const frames = ACTION_FRAMES[icon] ?? 1;
       const src = `hd/effects/${icon}-${frames > 1 ? Math.floor(performance.now() / 150) % frames : 0}.webp`;
       if (!actionIcon.src.endsWith(src)) actionIcon.src = src;
-      const at = job ? screen.tileToCss(job.tx, job.ty) : screen.tileToCss(game.cameraColumn + game.cursorColumn, game.cameraRow + game.cursorRow);
+      const at = screen.tileToCss(job.tx, job.ty);
       const tile = screen.tileToCss(1, 1).x - screen.tileToCss(0, 0).x;
       // The arrows close in: each frame at its own size, not blown up to the box (the last, 32 pixels wide, was a block; BUG-083).
       const size = tile * ACTION_SIZE * (frames > 1 && actionIcon.naturalWidth ? actionIcon.naturalWidth / MOVE_ARROWS_WIDTH : 1);
@@ -1014,7 +1002,7 @@ export function attachHud(
     if (!area || (kind < 0 && !spot) || screen.frozen || picking) { placeTick.hidden = true; ghost.hidden = true; return; }
     const from = screen.tileToCss(area.column, area.row);
     const to = screen.tileToCss(area.column + area.columns, area.row + area.rows);
-    const blocked = spot ? !orderSpotOk(area.column, area.row) : !game.cRFlag;
+    const blocked = !game.cRFlag;
     ghost.classList.toggle("order", spot !== "");
     ghost.classList.toggle("blocked", blocked);
     placeTick.classList.toggle("blocked", blocked);
@@ -1048,11 +1036,10 @@ export function attachHud(
   // the player's own tap just led to it (a villager's answer, Q 20); placing never does (BUG-048,
   // user 2026-11-03: the finger is on the ghost when a scene comes). Counted in game ticks, not wall time: the
   // same taps give the same game however fast it runs (a slow phone, the scenario tests).
-  let lastTouch = -Infinity; // ms, for the action icon's flash only
   let ticks = 0;
   let lastTouchTick = -1;
   const SCENE_AFTER_TAP_TICKS = 12; // about 1.5 s
-  document.addEventListener("pointerdown", () => { lastTouch = performance.now(); lastTouchTick = ticks; }, true);
+  document.addEventListener("pointerdown", () => { lastTouchTick = ticks; }, true);
   let sceneFromMap = false;
   let wasOnMap = false;
   // Nothing shows before the game's first frame (the splash, the start-up questions).
@@ -1060,8 +1047,8 @@ export function attachHud(
 
   return {
     track,
-    update() {
-      ticks += 1;
+    update(advance = true) {
+      if (advance) ticks += 1;
       const nowOnMap = game.loopMode === 1;
       if (wasOnMap && !nowOnMap && (game.screen === 17 || game.screen === 20) && lastTouchTick >= 0 && (ticks - lastTouchTick > SCENE_AFTER_TAP_TICKS || game.barMode === 3)) sceneFromMap = true;
       if (nowOnMap && sceneFromMap) { sceneFromMap = false; if (game.barMode !== 0 && !game.choosingChief) touch.closeBars(); }

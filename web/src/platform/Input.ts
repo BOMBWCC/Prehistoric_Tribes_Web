@@ -95,7 +95,7 @@ const originalKeyOf = (event: KeyboardEvent): OriginalKeyName | undefined =>
   CODE_TO_ORIGINAL[event.code] ?? (event.key === "*" ? OriginalKey.SOFT_LEFT : event.key === "#" ? OriginalKey.SOFT_RIGHT : undefined);
 
 /** A key the game plays with, on its own: not a modifier (Ctrl, Shift, Cmd ...) or function key, not
- *  a browser shortcut (Ctrl+S, Cmd+R). Only these bring back the keyboard's hand cursor (BUG-042). */
+ *  a browser shortcut (Ctrl+S, Cmd+R). */
 export function isPlayKey(event: KeyboardEvent): boolean {
   return !event.ctrlKey && !event.metaKey && !event.altKey && originalKeyOf(event) !== undefined;
 }
@@ -104,16 +104,19 @@ export function isPlayKey(event: KeyboardEvent): boolean {
  * Attaches browser keyboard events without changing the original key model.
  * Numeric keys are included only where f's bytecode consumes them.
  */
-export function attachOriginalKeyboard(target: Window, state: KeyState): () => void {
+export function attachOriginalKeyboard(target: Window, state: KeyState, enabled = () => true): () => void {
+  const held = new Set<OriginalKeyName>();
   const down = (event: KeyboardEvent): void => {
+    if (!enabled() || !isPlayKey(event)) return;
     const key = originalKeyOf(event);
     if (!key) return;
     event.preventDefault();
+    held.add(key);
     state.press(key);
   };
   const up = (event: KeyboardEvent): void => {
     const key = originalKeyOf(event);
-    if (!key) return;
+    if (!key || !held.delete(key)) return;
     event.preventDefault();
     state.release(key);
   };

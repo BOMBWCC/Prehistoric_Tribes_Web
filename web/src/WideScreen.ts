@@ -59,8 +59,8 @@ export class WideScreen {
   splash = false;
   /** The HD villager panel is up for one selected villager (Hud.ts sets it). */
   villagerSheet = false;
-  /** Touch or mouse play (the last input was a pointer): the map's cursor has no hand. */
-  touchPlay = true;
+  /** The map always uses direct touch or mouse gestures. */
+  readonly touchPlay = true;
   private readonly still = document.createElement("canvas");
 
   constructor(private readonly runtime: LegacyRuntimeState, private readonly frame: LogicalCanvas) {

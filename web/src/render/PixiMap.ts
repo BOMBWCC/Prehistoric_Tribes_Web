@@ -490,7 +490,12 @@ export class PixiMap {
       // marks with it; a walking figure has no such offset, so the marks left it (BUG-082).
       const body = walked && person.building ? person.body.find((op) => op.op !== "ellipse") : undefined;
       if (body && "x" in body) { shift.x -= body.x; shift.y -= body.y - 1; }
-      for (const op of person.overlay) this.placeOp(this.marks, this.objects, marks++, "x" in op ? { ...op, x: op.x + shift.x, y: op.y + shift.y } : op, z + 0.5);
+      // Pixi breaks z ties using the previous frame's sorted order. Reused
+      // sprites must keep rim -> background -> fill even after changing owners.
+      for (const op of person.overlay) {
+        this.placeOp(this.marks, this.objects, marks, "x" in op ? { ...op, x: op.x + shift.x, y: op.y + shift.y } : op, z + 0.5 + marks * 1e-6);
+        marks++;
+      }
     }
     this.insideBefore = inside;
     this.hideFrom(this.marks, marks);
@@ -780,17 +785,16 @@ export class PixiMap {
     for (let i = used; i < this.hints.children.length; i += 1) this.hints.children[i]!.visible = false;
   }
 
-  /** The box select (f.u:Z): from its anchor tile to the cursor's, as f.w() draws it. */
+  /** The long press and the current finger position are both world tiles. */
   private drawBox(): void {
     const g = this.runtime.game;
-    this.box.visible = g.boxSelecting && g.loopMode === 1;
-    if (!this.box.visible) return;
-    const cursorColumn = g.cameraColumn + g.cursorColumn;
-    const cursorRow = g.cameraRow + g.cursorRow;
-    const x = Math.min(g.boxAnchorColumn, cursorColumn) * TILE_W;
-    const y = Math.min(g.boxAnchorRow, cursorRow) * TILE_H;
-    const width = (Math.abs(cursorColumn - g.boxAnchorColumn) + 1) * TILE_W;
-    const height = (Math.abs(cursorRow - g.boxAnchorRow) + 1) * TILE_H;
+    const end = this.runtime.touchMap?.boxEnd;
+    this.box.visible = !!end && g.boxSelecting && g.loopMode === 1;
+    if (!end || !this.box.visible) return;
+    const x = Math.min(g.boxAnchorColumn, end.x) * TILE_W;
+    const y = Math.min(g.boxAnchorRow, end.y) * TILE_H;
+    const width = (Math.abs(end.x - g.boxAnchorColumn) + 1) * TILE_W;
+    const height = (Math.abs(end.y - g.boxAnchorRow) + 1) * TILE_H;
     // drawRect(x, y, w, h) outlines w + 1 by h + 1 pixels; the dark one a pixel down-right.
     const lines = this.box.children as Sprite[];
     for (let i = 0; i < 2; i += 1) {

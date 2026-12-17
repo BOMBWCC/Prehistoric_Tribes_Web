@@ -69,7 +69,7 @@ async function bootPage(browser, base) {
 async function runState(browser, base, c) {
   const { context, page } = await bootPage(browser, base);
   try {
-    await page.evaluate(() => window.__prehistoricDebugBootWithoutSplash());
+    await page.evaluate(() => window.__prehistoricDebugBootWithoutSplash({ keypad: true }));
     await page.addScriptTag({ url: "/__oracle/web-oracle.js" });
     return await page.evaluate(([d, k, ig]) => window.O.compare(d, k, 1e9, ig), [`/__oracle/${c.dump}`, `/__oracle/${c.keys}`, ignore]);
   } finally {

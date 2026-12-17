@@ -336,6 +336,8 @@ type StateCommandBag = {
 type RtArgs<F> = F extends (rt: LegacyRuntimeState, ...args: infer A) => unknown ? A : never;
 
 export class LegacyRuntimeState {
+  /** Installed by the web controls. Raw keypad replays can run without it. */
+  touchMap?: import("../TouchMap").TouchMap;
   readonly renderTargets = new LegacyRenderTargets();
   readonly game = new LegacyGameState();
   readonly input = new LegacyInputState({
@@ -2346,16 +2348,16 @@ export class LegacyRuntimeState {
    * `onFourFlags` (f.a(ZZZZ) #434, offset 48) and `onAI` (f.aI() #490,
    * offset 83) wired 2026-09-27; both were ported but left inert.
    */
-  stepAe(): void {
+  stepAe(anchor?: import("../TouchMap").Tile): void {
     this.aeState.F = this.game.aeTimerF;
     this.aeState.byteF = this.game.selectionGroup;
     this.aeState.uFlag = this.game.boxSelecting;
     this.aeState.tFlag = this.game.inputT;
     this.aeState.k = this.game.kByte;
     this.aeState.q = this.game.qCounter;
-    this.aeState.y = this.game.cursorColumn;
+    this.aeState.y = anchor ? anchor.x - this.game.cameraColumn : this.game.cursorColumn;
     this.aeState.I = this.game.cameraColumn;
-    this.aeState.A = this.game.cursorRow;
+    this.aeState.A = anchor ? anchor.y - this.game.cameraRow : this.game.cursorRow;
     this.aeState.K = this.game.cameraRow;
     this.aeState.G = this.game.boxAnchorColumn;
     this.aeState.HCoord = this.game.boxAnchorRow;

@@ -152,12 +152,7 @@ export function drawPackedSpritePrimitive(rt: LegacyRuntimeState, id: number, x:
  * `drawImageHelper`: its >= 1000 arm takes its origin from S:I/T:I, not
  * ah/ai, so the earlier objection did not apply.
  */
-/** Not in the original: in touch play the action icon at the cursor (its sub-record, 0 none) is
- *  drawn by the HUD instead, centred on the cursor's tile and larger (user, 2026-10-26), not beside
- *  the hand. A module object, not runtime state: the wide view's state snapshot does not undo it. */
-export const touchAction = { icon: 0 };
-
-export function stepLegacyC2(rt: LegacyRuntimeState, arg1: number, arg2: number, touchCursor = false, record?: (op: Extract<Op, { op: "effect" | "composite" }>) => void): void {
+export function stepLegacyC2(rt: LegacyRuntimeState, arg1: number, arg2: number, record?: (op: Extract<Op, { op: "effect" | "composite" }>) => void): void {
   const g = rt.game;
   const dense = rt.denseState;
   // `record` (the WebGL map, render/MapScene.ts): the sub-records and composites reported there
@@ -246,11 +241,7 @@ export function stepLegacyC2(rt: LegacyRuntimeState, arg1: number, arg2: number,
     }
 
     if (g.cEFlag && g.animStep < 2 && local3 <= 34) local3 += 5;
-    // `touchCursor` is not in the original (phase 3, the larger view for touch play): no hand
-    // outside building placement -- only the action icon and the count stay.
-    if (!touchCursor || g.barMode === 3) {
-      subrecord(local3, arg1, arg2, g.animStep);
-    }
+    subrecord(local3, arg1, arg2, g.animStep);
     // local5-gated numeric overlay: c.a(x+22,y+8,0,String(local5),1) then
     // c.a(Graphics[N:B]) -- see docblock above, CORRECTED 2026-08-24.
     // local5 is already computed above (armed/occupied-slot count for the
@@ -304,14 +295,6 @@ export function stepLegacyC2(rt: LegacyRuntimeState, arg1: number, arg2: number,
     } else if (isLegacyEntityIdInRange101to122(local4)) {
       if (g.outerLoopZByte === 0) local3 = 43;
     }
-  }
-  // Touch play without the hand: villagers selected and no action icon (plain ground) shows the
-  // original's four inward arrows (sub-record 35) where they will go.
-  const ownUnit = (id: number) => id >= 1 && id <= 50;
-  if (touchCursor && local3 === 0 && g.barMode === 1 && !ownUnit(local4) && !ownUnit(g.hoverUnit)) local3 = 35;
-  if (touchCursor) {
-    touchAction.icon = local3 !== 0 && g.outerLoopZByte !== 2 ? local3 : 0;
-    return;
   }
   if (local3 !== 0 && g.outerLoopZByte !== 2) {
     subrecord(local3, arg1, arg2, g.animStep);
@@ -1451,17 +1434,22 @@ export function stepGameplayFramePrep(rt: LegacyRuntimeState): void {
     bb: rt.game.selectionBb,
     ba: rt.game.selectionBa,
   };
+  if (rt.touchMap && rt.game.loopMode === 1) {
+    if (rt.game.animStep === 5) rt.game.cAaByte = 0;
+    if (rt.game.barMode === 3) rt.game.cRFlag = rt.touchMap.validate();
+  }
   stepLegacyGameplayFramePrep(state, {
     onN: () => rt.stepCameraScroll(),
     // w(): only its rule part -- the box select's tiles (B, C, D, E: who a box takes in, the count
     // beside it). Its drawing (the box, the corners under the cursor) and f.m()'s other drawing are
     // gone since 2026-10-29: the screen shows render/PixiMap.ts's map, the original's frame is not drawn.
-    onW: () => stepCameraBox(rt),
+    onW: () => { if (!rt.touchMap) stepCameraBox(rt); },
     // u(), the map drawing, no longer runs here (2026-10-27, modernization step 2): the screen's
     // map is WideView's, its rules run in the game's step (sim/world/MapUpkeep.ts). Of what it
     // wrote, c(int,int) below reads z:B, the fog class at the cursor (offsets ~2030..2050).
     onU: () => {
       const g = rt.game;
+      if (rt.touchMap) return;
       const column = g.cameraColumn + g.cursorColumn;
       const row = g.cameraRow + g.cursorRow;
       if (column < 0 || column >= g.mapWidth || row < 0 || row >= g.mapHeight) return;
@@ -1484,11 +1472,8 @@ export function stepGameplayFramePrep(rt: LegacyRuntimeState): void {
     // The command bar scan (onElementScan: f.a(byte,int,int) for each HUD slot that is on) and its
     // edge strips (onFixedSprite) no longer run on the map (2026-10-28, docs/modernization-plan.md
     // §4.0): the HUD is Hud.ts's, which reads the game state, not what the scan wrote.
-    // private void c(int,int) (#552), ported 2026-08-18 as
-    // stepLegacyC2 -- see its own docblock for the full derivation.
-    // c(int,int)'s rule part (the aimed unit, r:Z, an order's spot, the arrows' countdown, touch
-    // play's icon); what it would draw goes nowhere (MapScene draws the cursor's effects).
-    onC: (x, y) => rt.stepLegacyC2(x, y, false, () => {}),
+    // Keypad replays aim with the cursor. The web map uses an explicit preview.
+    onC: rt.touchMap ? undefined : (x, y) => rt.stepLegacyC2(x, y, () => {}),
     onF: () => rt.stepFrameDispatch(),
   });
 }

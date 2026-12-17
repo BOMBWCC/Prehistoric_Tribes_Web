@@ -74,7 +74,7 @@ const command = async (t, label, tick) => {
     const state = await t.page.evaluate(() => {
       const g = __prehistoricRuntime.game;
       const b = [...document.querySelectorAll(".hud-place")].find((e) => !e.hidden && e.getClientRects().length);
-      const seen = JSON.stringify({ tick: !!b, blocked: b?.classList.contains("blocked"), bar: g.barMode, s: g.cSInt, frozen: __prehistoricScreen.frozen, tile: [g.cameraColumn + g.cursorColumn, g.cameraRow + g.cursorRow], frame: g.missionFrame, dialog: !!document.querySelector("dialog[open]") });
+      const seen = JSON.stringify({ tick: !!b, blocked: b?.classList.contains("blocked"), bar: g.barMode, s: g.cSInt, frozen: __prehistoricScreen.frozen, tile: [__prehistoricRuntime.touchMap.preview?.x, __prehistoricRuntime.touchMap.preview?.y], frame: g.missionFrame, dialog: !!document.querySelector("dialog[open]") });
       b?.click();
       return seen;
     });

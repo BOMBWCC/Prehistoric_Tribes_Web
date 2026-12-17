@@ -1,3 +1,4 @@
+import type { Tile } from "../TouchMap";
 import type { LegacyRuntimeState } from "../core/LegacyRuntimeState";
 import { toJavaByte } from "../core/LegacyRuntimeState";
 import { LegacyGameState } from "../core/LegacyGameState";
@@ -153,6 +154,12 @@ export function stepGameplayFrame(rt: LegacyRuntimeState): void {
     // the same caller boundary in menu and gameplay states.
     onStateMachine: () => { rt.stepStateMachine(); },
     onV: () => {
+      // A keypad release left over from a menu must never hit a map cell.
+      if (rt.touchMap) {
+        rt.game.inputV = false;
+        rt.game.inputT = false;
+        rt.game.hoverUnit = 0;
+      }
       stepLegacyGameplayInput(rt.game, rt.denseState, rt.gridC, {
         onW: () => {
           stepLegacyGameplayCommand(rt.game, {
@@ -205,7 +212,7 @@ export function stepGameplayFrame(rt: LegacyRuntimeState): void {
         onE: (arg) => rt.stepLegacyE(arg),
         onF: (arg) => rt.stepLegacyF(arg),
         onXDispatch: () => rt.stepLegacyX(),
-        onY: () => stepCameraFollow(rt),
+        onY: () => { if (!rt.touchMap) stepCameraFollow(rt); },
       });
     },
     allocateMaintenanceRecord: () => { rt.stepByteActionQueueMaintenance(); },
@@ -217,7 +224,7 @@ export function stepGameplayFrame(rt: LegacyRuntimeState): void {
     onAe: () => { rt.stepGameplayZAe(); },
     // f.k() (#616), the cursor's hover target W:B. Unwired until 2026-10-08
     // (oracle frame 482): a tap next to a villager never selected it.
-    onK: () => stepLegacyCursorHover(rt.game, rt.gridC, rt.denseState),
+    onK: rt.touchMap ? undefined : () => stepLegacyCursorHover(rt.game, rt.gridC, rt.denseState),
     onFrameUpdate: () => rt.stepOriginalJ(),
     // f.h()'s k-reset block -- WIRED (2026-08-24), confirmed via direct
     // bytecode read (offset 593, invokespecial #434 // Method a:(ZZZZ)V):
@@ -392,6 +399,7 @@ export function stepGameplayZAf(rt: LegacyRuntimeState): void {
     outerLoopLFlag: g.formUpActive,
     outerLoopNFlag: g.callToArmsActive,
     frameLayoutAq: g.frameLayoutAq,
+    useStorePosition: !!rt.touchMap,
     yByte: g.cursorColumn,
     IByte: g.cameraColumn,
     AByte: g.cursorRow,
@@ -699,14 +707,18 @@ export function runSelectionFlagsRefresh(rt: LegacyRuntimeState,
   stepLegacySelectionFlags(selectionState, first, second, third, fourth, fifth, sixth, seventh, eighth, ninth);
   rt.game.selectionBb = selectionState.bb;
   rt.game.selectionAx = selectionState.ax;
-  rt.game.rowScrollDelta = selectionState.ag;
   rt.game.selectionAd = selectionState.ad;
   rt.game.selectionBa = selectionState.ba;
   rt.game.viewRows = selectionState.P;
   rt.game.selectionAInt = selectionState.AInt;
   rt.game.cameraCFlag = selectionState.CFlag;
-  rt.game.cameraRow = selectionState.K;
-  rt.game.cursorRow = selectionState.A;
+  // The original HUD resized the viewport and scrolled the cursor with it.
+  // Web panels float over a fixed map. Scrolling here drops the next tap.
+  if (!rt.touchMap) {
+    rt.game.rowScrollDelta = selectionState.ag;
+    rt.game.cameraRow = selectionState.K;
+    rt.game.cursorRow = selectionState.A;
+  }
   rt.game.AFlag = selectionState.AFlag;
 }
 
@@ -910,7 +922,7 @@ export function stepLegacyL(rt: LegacyRuntimeState, value: number): void {
  * default/else (branch D -- an in-bounds check via the original's
  * private `b(int,int):boolean` #533, then a real `placeEntity()` call).
  */
-export function stepLegacyX(rt: LegacyRuntimeState): void {
+export function stepLegacyX(rt: LegacyRuntimeState, tile?: Tile): void {
   const g = rt.game;
   const dense = rt.denseState;
   if (!g.cRFlag) return;
@@ -925,8 +937,8 @@ export function stepLegacyX(rt: LegacyRuntimeState): void {
       g.formUpActive = g.xMFlag;
       rt.subsystemBTeamSweep();
     }
-    g.outerLoopRowEndMarker[0] = g.cameraColumn + g.cursorColumn;
-    g.outerLoopRowEndMarker[1] = g.cameraRow + g.cursorRow;
+    g.outerLoopRowEndMarker[0] = tile?.x ?? g.cameraColumn + g.cursorColumn;
+    g.outerLoopRowEndMarker[1] = tile?.y ?? g.cameraRow + g.cursorRow;
     rt.stepLegacyL(-1);
     return;
   }
@@ -949,8 +961,8 @@ export function stepLegacyX(rt: LegacyRuntimeState): void {
     row0[1]![g.xNByte] = g.cSInt;
     if (row0[1]![g.xNByte] === 3) {
       row0[0]![g.xNByte] = g.qCounter;
-      row0[2]![g.xNByte] = g.cameraColumn + g.cursorColumn;
-      row0[3]![g.xNByte] = g.cameraRow + g.cursorRow;
+      row0[2]![g.xNByte] = tile?.x ?? g.cameraColumn + g.cursorColumn;
+      row0[3]![g.xNByte] = tile?.y ?? g.cameraRow + g.cursorRow;
       rt.stepLegacyL(-1);
       return;
     }
@@ -960,8 +972,8 @@ export function stepLegacyX(rt: LegacyRuntimeState): void {
     return;
   }
 
-  const x = g.cameraColumn + g.cTInt;
-  const y = g.cameraRow + g.cUInt;
+  const x = tile?.x ?? g.cameraColumn + g.cTInt;
+  const y = tile?.y ?? g.cameraRow + g.cUInt;
   if (!(x >= 0 && y >= 0 && x < g.mapWidth && y < g.mapHeight)) return;
   const placementOptions = rt.buildingPlacementOptions();
   const placed = rt.placeEntity(rt.gridC, 0, g.cSInt, x, y, 1, false, -1, placementOptions);
@@ -1016,18 +1028,18 @@ export function stepLegacyD(rt: LegacyRuntimeState, arg: number): void {
  * `stepLegacyE`'s `FByte!==-1` loop always saw zeros and never
  * dispatched anything for a selected formation's armed units.
  */
-export function stepLegacyE(rt: LegacyRuntimeState, arg: number): void {
+export function stepLegacyE(rt: LegacyRuntimeState, arg: number, order?: Tile & { run: boolean }): void {
   const g = rt.game;
   if (g.selectionGroup !== -1) {
     const row = rt.mainArrays.aByte[g.selectionGroup];
     if (row) {
       for (let id = 0; id < 50; id += 1) {
         const value = row[id] ?? 0;
-        if (value > 0) rt.stepLegacyA2(value, arg);
+        if (value > 0) rt.stepLegacyA2(value, arg, order);
       }
     }
   } else {
-    rt.stepLegacyA2(g.kByte, arg);
+    rt.stepLegacyA2(g.kByte, arg, order);
   }
   g.nInt = 0;
 }
@@ -1071,7 +1083,7 @@ export function stepLegacyE(rt: LegacyRuntimeState, arg: number): void {
  * `docs/unknowns.md`'s "Z() cluster wiring" entry for the full
  * writeup of that correction.
  */
-export function stepLegacyA2(rt: LegacyRuntimeState, target: number, source: number): void {
+export function stepLegacyA2(rt: LegacyRuntimeState, target: number, source: number, order?: Tile & { run: boolean }): void {
   const g = rt.game;
   const dense = rt.denseState;
 
@@ -1101,8 +1113,10 @@ export function stepLegacyA2(rt: LegacyRuntimeState, target: number, source: num
   // Offsets 104..156: a double tap (n:I > 1) or re-ordering the same cell.
   // FIXED 2026-10-08: was `n <= 1 || same`, and q:Z was set on every order
   // (offset 157 sets it on rt branch only).
-  const samePosition = g.runOrder || g.nInt > 1
-    || ((dense[UNIT_TARGET_X + target] ?? 0) === g.cursorColumn + g.cameraColumn && (dense[UNIT_TARGET_Y + target] ?? 0) === g.cursorRow + g.cameraRow);
+  const x = order?.x ?? (g.cursorColumn + g.cameraColumn);
+  const y = order?.y ?? (g.cursorRow + g.cameraRow);
+  const samePosition = (order?.run ?? (g.nInt > 1))
+    || ((dense[UNIT_TARGET_X + target] ?? 0) === x && (dense[UNIT_TARGET_Y + target] ?? 0) === y);
 
   const packedOffsetsBase = (nibbleBase: number) => {
     const nibble = (dense[UNIT_DIRECTION + target] ?? 0) & 1;
@@ -1131,18 +1145,18 @@ export function stepLegacyA2(rt: LegacyRuntimeState, target: number, source: num
     dense[7777 + target] = 0;
   }
 
-  dense[UNIT_TARGET_X + target] = g.cursorColumn + g.cameraColumn;
-  dense[UNIT_TARGET_Y + target] = g.cursorRow + g.cameraRow;
+  dense[UNIT_TARGET_X + target] = x;
+  dense[UNIT_TARGET_Y + target] = y;
   dense[UNIT_FLAGS + target] = (dense[UNIT_FLAGS + target] ?? 0) & 223;
   dense[UNIT_ORDER + target] = 2;
   dense[UNIT_WORK_TARGET + target] = source;
-  g.cAbByte = g.cursorColumn + g.cameraColumn;
-  g.cAcByte = g.cursorRow + g.cameraRow;
+  g.cAbByte = x;
+  g.cAcByte = y;
 
   const checksOccupancy = classifyLegacyPositiveEntity(source) === 1
     || classifyLegacyNegativeEntity(source) === 1
     || isLegacyEntityIdInRange101to122(source);
-  if (checksOccupancy && rt.occupancyClass(g.cursorColumn + g.cameraColumn, g.cursorRow + g.cameraRow) === 0) {
+  if (checksOccupancy && rt.occupancyClass(x, y) === 0) {
     g.cAaByte = 2;
   } else {
     g.cAaByte = 1;

@@ -26,6 +26,7 @@
   const T_BUILDING = 138;
   const table = (row, index) => rt.packedBytes[(rt.packedOffsets[row] ?? 0) + index] ?? 0;
 
+  let aim;
   const S = {
     /** Clear the fog (both bit layers, f.a:[[[I) after every tick of S.step. */
     reveal: false,
@@ -54,17 +55,32 @@
       row[3] = amount;
       for (let i = 5; i <= 10; i += 1) row[i] = weapons;
     },
-    /** The camera so that map tile (x, y) is in view, the cursor on it. */
+    /** Centre the camera and set the destination of the next staged action. */
     look(x, y) {
       g.cameraColumn = Math.max(0, Math.min(g.mapWidth - g.viewColumns, x - (g.viewColumns >> 1)));
       g.cameraRow = Math.max(0, Math.min(g.mapHeight - g.viewRows - 1, y - (g.viewRows >> 1)));
-      g.cursorColumn = x - g.cameraColumn;
-      g.cursorRow = y - g.cameraRow;
+      if (rt.touchMap && g.barMode === 3) rt.touchMap.preview = { x, y };
+      aim = { x, y };
+      if (!rt.touchMap) {
+        g.cursorColumn = x - g.cameraColumn;
+        g.cursorRow = y - g.cameraRow;
+      }
       g.AFlag = true;
       window.__prehistoricScreen?.centerOn?.(x, y);
     },
     /** Presses and releases an original key (FIRE, SOFT_LEFT, SOFT_RIGHT, UP ...). */
     key(name, hold = 1) {
+      if (name === "FIRE" && rt.touchMap && aim && g.loopMode === 1 && (g.barMode === 0 || g.barMode === 1)) {
+        // Keep the staging timeline while using the same commands as a tap.
+        S.step(hold);
+        const { x, y } = aim;
+        const cell = rt.gridC[y]?.[x] ?? 0;
+        if (cell >= 1 && cell <= 50) rt.touchMap.select(cell);
+        else if (g.barMode === 1) rt.touchMap.order(x, y, false);
+        else if (cell < 0 && cell >= -30) rt.stepLegacyF(-cell);
+        S.step(6);
+        return;
+      }
       rt.input.press(name);
       S.step(hold);
       rt.input.release(name);

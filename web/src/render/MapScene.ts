@@ -88,7 +88,7 @@ export function personOps(rt: LegacyRuntimeState, id: number, x: number, y: numb
   // is selecting them to show it at once (BUG-085). Selected already: it is in the body as ever.
   let ring: { at: number; op: Op } | undefined;
   const mark = rt.denseState[UNIT_SELECTION + id] ?? 0;
-  const selected = (mark !== 0 && mark === g.selectionGroup) || (g.selectionGroup === -1 && g.kByte === id);
+  const selected = g.barMode === 1 && (g.selectionGroup === -1 ? g.kByte === id : mark > 0 && mark === g.selectionGroup);
   stepLegacyEntityAction(state, {
     onP: () => {
       const loop = {
@@ -134,7 +134,11 @@ export function personOps(rt: LegacyRuntimeState, id: number, x: number, y: numb
       const recorder = {
         setColor: (c: number) => { color = c; },
         fillRect: (rx: number, ry: number, width: number, height: number) => {
-          if (frame >= 0) overlay.push(...barFrame(rt, frame, rx - 11, ry - 8));
+          if (frame >= 0) {
+            overlay.push(...barFrame(rt, frame, rx - 11, ry - 8));
+            // q() emits bars only for living units. A fraction of a pixel is still 1 HP.
+            width = Math.max(1, width);
+          }
           frame = -1;
           overlay.push({ op: "rect", color, x: rx - 11, y: ry - 8, width, height });
         },
@@ -144,7 +148,8 @@ export function personOps(rt: LegacyRuntimeState, id: number, x: number, y: numb
       stepLegacyEntityOverlayDraw({
         sFlag: g.cameraSFlag, ao, ap, vByte: g.loopMode, Y: state.Y, aq: state.aq, ar: state.ar, as: state.as,
         at: state.at, frameLayoutAq: g.frameLayoutAq, kByte: g.kByte, cWByte: hover, FByte: g.selectionGroup,
-        entityFocusFlag: g.entityFocusFlag, viewportOriginK: touch ? -1000 : g.cameraRow, scrollA: g.cursorRow,
+        touchSelected: touch ? selected : undefined,
+        entityFocusFlag: g.entityFocusFlag, viewportOriginK: g.cameraRow, scrollA: g.cursorRow,
         viewportOriginI: g.cameraColumn, scrollY: g.cursorColumn, XByte: touch ? 0 : g.unitInBuilding, zAfCursorVFlag: g.zAfCursorVFlag,
         frameLayoutL: g.selectedId, targetSlot: 0, c: g.missionFrame, timingCounterE: g.animStep, fCounter: g.animPhase,
         dense: rt.denseState, colorTable: g.healthBarColorTable, xSlotTable: g.xSlotTable, byteTables: data.byteTables,
@@ -303,7 +308,7 @@ function markerDetails(rt: LegacyRuntimeState, w: Window, touch: boolean): { eff
  * frames (fire, smoke ...), the "!" on a building that wants workers, our buildings' health bars,
  * r()'s slots (hits, flying
  * spears and stones), s()'s demolition dust -- and c(int,int)'s at the cursor (an order's arrows,
- * the hand and item while aiming), which also leaves its icon for touch play in `touchAction`.
+ * the hand and item only in keypad replays).
  */
 function effectsIn(rt: LegacyRuntimeState, w: Window, touchCursor: boolean, details: Op[]): Op[] {
   const data = rt.packedData;
@@ -349,9 +354,10 @@ function effectsIn(rt: LegacyRuntimeState, w: Window, touchCursor: boolean, deta
     isWithinViewport: inView,
     onSpriteDraw: (index, x, y, phase) => effects.push({ op: "effect", index, x, y, phase }),
   });
-  // c(int,int): placing a building, or in touch play an order's spot, shows the HUD's ghost instead.
-  const ghosted = g.barMode === 3 && ((g.cSInt > 3 && g.cSInt !== 100) || (g.cSInt === 100 && touchCursor));
-  if (!ghosted) cursorOps(rt, touchCursor, effects);
+  if (touchCursor) {
+    // Only the committed order has a map effect. Previews and items live in the HUD.
+    if (g.cAaByte !== 0) effects.push({ op: "effect", index: 34 + g.cAaByte, x: g.cAbByte * 22, y: g.cAcByte * 16, phase: g.animStep });
+  } else if (g.barMode !== 3 || g.cSInt <= 3 || g.cSInt === 100) cursorOps(rt, effects);
   return effects;
 }
 
@@ -464,7 +470,7 @@ export function sceneIn(rt: LegacyRuntimeState, w: Window, touchCursor: boolean)
 
 /** c(int,int) at the cursor, its sub-records recorded; the game fields it writes (the aimed unit,
  *  r:Z, the arrows' countdown ...) are put back: the game step and the HUD keep their own. */
-function cursorOps(rt: LegacyRuntimeState, touchCursor: boolean, effects: Op[]): void {
+function cursorOps(rt: LegacyRuntimeState, effects: Op[]): void {
   const g = rt.game;
   const saved = Object.getOwnPropertyDescriptors(g);
   const values: Record<string, unknown> = {};
@@ -473,7 +479,7 @@ function cursorOps(rt: LegacyRuntimeState, touchCursor: boolean, effects: Op[]):
   const ox = g.cameraColumn * 22;
   const oy = g.cameraRow * 16;
   try {
-    stepLegacyC2(rt, g.cursorColumn * 22, g.cursorRow * 16, touchCursor, (op) => effects.push({ ...op, x: op.x + ox, y: op.y + oy }));
+    stepLegacyC2(rt, g.cursorColumn * 22, g.cursorRow * 16, (op) => effects.push({ ...op, x: op.x + ox, y: op.y + oy }));
   } finally {
     Object.assign(g, values);
   }

@@ -319,6 +319,7 @@ export default [
       t.expect.ok(n.v === s.id && n.bar === 0, `the ring before the step (${JSON.stringify(n)})`);
       t.expect.ok(await t.eval(([id, a]) => __prehistoricPixiMap.movers.get(`u${id}`).picture.texture.uid !== a, [s.id, before.texture?.uid]), "their picture has it");
       await finger(v.x, v.y, "pointerup");
+      t.expect.ok(await t.visible(".hud-villager"), "the panel opens on release without a game step");
       await t.step(8);
       n = await state();
       t.expect.ok(n.bar === 1 && n.selected === s.id && n.rings === 1 && !n.waiting && n.v === 0, `one real ring, the early one gone (${JSON.stringify(n)})`);
@@ -330,12 +331,13 @@ export default [
       await t.step(4);
       await t.tap(".hud-sheet-close", 5);
       await t.step(10);
-      // A building: its corners at once, the panel a step or two later, the early mark then gone.
+      // A building: its corners at once, the panel on release, the early mark then gone.
       await look(store.x + 1, store.y + 1);
       await finger(store.x + 1, store.y + 1, "pointerdown");
       n = await state();
       t.expect.ok(n.b === s.store && n.bar === 0, `the corners before the step (${JSON.stringify(n)})`);
       await finger(store.x + 1, store.y + 1, "pointerup");
+      t.expect.ok(await t.visible(".hud-sheet .hud-sheet-row"), "building panel on release");
       await t.step(8);
       n = await state();
       t.expect.ok(n.bar === 2 && n.b === 0, `the store's own corners (${JSON.stringify(n)})`);
@@ -366,11 +368,12 @@ export default [
       await t.step(3);
       n = await state();
       t.expect.ok(n.v === 0 && n.bar === 0, `cancelled: nothing (${JSON.stringify(n)})`);
-      // They left before the tap's keys came: nobody selected, the ring gone.
+      // The target left before the finger lifted. No selection is committed.
       v = await near(s.id);
-      await finger(v.x, v.y, "pointerdown", "pointerup");
-      t.expect.equal((await state()).v, s.id, "tapped");
+      await finger(v.x, v.y, "pointerdown");
+      t.expect.equal((await state()).v, s.id, "pressed");
       await t.eval(([x, y]) => { __prehistoricRuntime.gridC[y][x] = 0; }, [v.x, v.y]);
+      await finger(v.x, v.y, "pointerup");
       await t.step(15);
       n = await state();
       t.expect.ok(n.v === 0 && n.selected !== s.id, `not selected, no ring (${JSON.stringify(n)})`);
@@ -577,11 +580,10 @@ export default [
     },
   },
   {
-    name: "keys: Ctrl and other keys the game does not use leave the touch look; its own keys bring the hand cursor (BUG-042)",
+    name: "keys: shortcuts and arrow keys never activate a hand cursor on the map (BUG-042)",
     async run(t) {
       await start(t);
       const touchPlayAfter = (init) => t.eval((init) => {
-        window.__prehistoricScreen.touchPlay = true;
         window.dispatchEvent(new KeyboardEvent("keydown", init));
         window.dispatchEvent(new KeyboardEvent("keyup", init));
         return window.__prehistoricScreen.touchPlay;
@@ -589,7 +591,7 @@ export default [
       for (const init of [{ code: "ControlLeft", key: "Control", ctrlKey: true }, { code: "ShiftLeft", key: "Shift", shiftKey: true }, { code: "MetaLeft", key: "Meta", metaKey: true }, { code: "AltLeft", key: "Alt", altKey: true }, { code: "F5", key: "F5" }, { code: "KeyS", key: "s", ctrlKey: true }]) {
         t.expect.equal(await touchPlayAfter(init), true, `${init.code} keeps the touch look`);
       }
-      t.expect.equal(await touchPlayAfter({ code: "ArrowLeft", key: "ArrowLeft" }), false, "an arrow key is keyboard play");
+      t.expect.equal(await touchPlayAfter({ code: "ArrowLeft", key: "ArrowLeft" }), true, "an arrow key leaves touch mode active");
     },
   },
   {
@@ -785,7 +787,7 @@ export default [
       await t.tap('.hud-card[data-kind="2"]', 30);
       t.expect.equal(await t.eval(() => T.ui().barMode), 3, "placing");
       t.expect.ok(await t.visible(".hud-ghost"), "the ghost");
-      t.expect.deepEqual(await t.eval(() => { const g = window.__prehistoricRuntime.game; return [g.cameraColumn + g.cursorColumn, g.cameraRow + g.cursorRow]; }), centre, "on the middle tile");
+      t.expect.deepEqual(await t.eval(() => { const g = window.__prehistoricRuntime.game; return [__prehistoricRuntime.touchMap.preview?.x, __prehistoricRuntime.touchMap.preview?.y]; }), centre, "on the middle tile");
       // On the camp: blocked.
       await t.eval(([x, y]) => { S.look(x + 1, y + 1); S.step(5); }, [s.hut.x, s.hut.y]);
       t.expect.ok(await t.eval(() => document.querySelector(".hud-ghost").classList.contains("blocked")), "red on the camp");
@@ -810,7 +812,7 @@ export default [
         const g = window.__prehistoricRuntime.game; const sc = window.__prehistoricScreen;
         const el = document.querySelector(".hud-ghost"); const pic = el.querySelector("img").getBoundingClientRect();
         const k = sc.tileToCss(1, 0).x - sc.tileToCss(0, 0).x;
-        return { shown: !el.hidden && el.classList.contains("order"), blocked: el.classList.contains("blocked"), h: pic.height, villager: (k * 24) / 22, src: el.querySelector("img").src, tile: [g.cameraColumn + g.cursorColumn, g.cameraRow + g.cursorRow], centre: sc.centreTile(), tick: !document.querySelector(".hud-place").hidden, at: [pic.left + pic.width / 2, pic.bottom - 4] };
+        return { shown: !el.hidden && el.classList.contains("order"), blocked: el.classList.contains("blocked"), h: pic.height, villager: (k * 24) / 22, src: el.querySelector("img").src, tile: [__prehistoricRuntime.touchMap.preview?.x, __prehistoricRuntime.touchMap.preview?.y], centre: sc.centreTile(), tick: !document.querySelector(".hud-place").hidden, at: [pic.left + pic.width / 2, pic.bottom - 4] };
       });
       for (const [order, glyph, active, cancel, cancelLabel] of [["orders.formUp", "cmd-rally", "formUpActive", "cmd-rally-cancel", "orders.disband"], ["orders.callToArms", "cmd-arms", "callToArmsActive", "cmd-arms-cancel", "orders.backToWork"]]) {
         await t.eval(([x, y]) => { S.look(x, y); S.step(20); window.__prehistoricRuntime.game.cameraBFlag = false; }, [s.hut.x + 2, s.hut.y + 6]);
@@ -901,7 +903,7 @@ export default [
       t.expect.ok(await t.visible('.hud-sheet .hud-item[data-code="11"]'), "the command bar in the sheet");
       await t.tap('.hud-item[data-code="11"]', 25);
       t.expect.ok(await t.visible(".hud-ghost.order"), "the rally flag on the map");
-      await t.eval(() => { const rt = window.__prehistoricRuntime; const g = rt.game; for (let r = 0; r < 15; r += 1) for (let d = -r; d <= r; d += 1) { const x = g.cameraColumn + g.cursorColumn + d; const y = g.cameraRow + g.cursorRow + r; if (rt.gridC[y]?.[x] === 0 && rt.occupancyClass(x, y) === 0) { S.look(x, y); S.step(5); return; } } });
+      await t.eval(() => { const rt = window.__prehistoricRuntime; const g = rt.game; for (let r = 0; r < 15; r += 1) for (let d = -r; d <= r; d += 1) { const x = rt.touchMap.preview.x + d; const y = rt.touchMap.preview.y + r; if (rt.gridC[y]?.[x] === 0 && rt.occupancyClass(x, y) === 0) { S.look(x, y); S.step(5); return; } } });
       await t.tap(".hud-place", 20);
       t.expect.ok(await t.eval(() => window.__prehistoricRuntime.game.formUpActive), "formed up");
     },

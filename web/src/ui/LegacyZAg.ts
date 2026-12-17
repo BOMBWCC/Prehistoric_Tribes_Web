@@ -1,4 +1,4 @@
-import { BLD_KIND, UNIT_ORDER, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE } from "../core/DenseLayout";
+import { BLD_KIND, BLD_X, BLD_Y, UNIT_ORDER, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE } from "../core/DenseLayout";
 /**
  * Direct translation of `private void ag()` (bytecode/f-javap.txt offsets
  * 0..334, line 23027) -- `af()`'s own tail dispatcher, reached from several
@@ -8,6 +8,7 @@ import { BLD_KIND, UNIT_ORDER, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE } from ".
  * tail every `af()` branch performs.
  */
 export type LegacyZAgState = {
+  useStorePosition?: boolean;
   dense: Int8Array;
   qCounter: number;
   r: Int8Array;
@@ -32,13 +33,16 @@ export type LegacyZAgCallbacks = {
 export function stepLegacyZAg(state: LegacyZAgState, callbacks: LegacyZAgCallbacks = {}): void {
   if ((state.dense[BLD_KIND + state.qCounter] ?? 0) !== 6) return;
 
+  // The store may be off screen when the player picks a weapon.
+  const x = state.useStorePosition ? state.dense[BLD_X + state.qCounter]! : state.yByte + state.IByte;
+  const y = state.useStorePosition ? state.dense[BLD_Y + state.qCounter]! : state.AByte + state.KByte;
   let action = 3;
   if ((state.r[state.as] ?? 0) === 29) action = 2;
 
   if (state.kByte > 0) {
     const id = state.kByte;
-    state.dense[UNIT_TARGET_X + id] = state.yByte + state.IByte;
-    state.dense[UNIT_TARGET_Y + id] = state.AByte + state.KByte;
+    state.dense[UNIT_TARGET_X + id] = x;
+    state.dense[UNIT_TARGET_Y + id] = y;
     state.dense[UNIT_TYPE + id] = 44 + (state.r[state.as] ?? 0);
     state.dense[UNIT_ORDER + id] = action;
     callbacks.onSelectionReset?.(false, true, false, true);
@@ -65,8 +69,8 @@ export function stepLegacyZAg(state: LegacyZAgState, callbacks: LegacyZAgCallbac
     let cursor = 0;
     while (row && (row[cursor] ?? 0) > 0) {
       const id = row[cursor] ?? 0;
-      state.dense[UNIT_TARGET_X + id] = state.yByte + state.IByte;
-      state.dense[UNIT_TARGET_Y + id] = state.AByte + state.KByte;
+      state.dense[UNIT_TARGET_X + id] = x;
+      state.dense[UNIT_TARGET_Y + id] = y;
       state.dense[UNIT_TYPE + id] = 44 + (state.r[state.as] ?? 0);
       state.dense[UNIT_ORDER + id] = action;
       cursor += 1;
