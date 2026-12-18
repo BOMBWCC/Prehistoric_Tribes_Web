@@ -34,7 +34,7 @@ async function stage(t, prof) {
     __run(1500, working);
     // Past the map's start for needs, or hunger and tiredness do not fall.
     if (g.missionFrame <= T.needsStart()) g.missionFrame = T.needsStart() + 1;
-    return { id, other, site, kitchen, store, hut: T.buildings().find((b) => b.kind === 2).id, working: working(), before: __look() };
+    return { prof, id, other, site, kitchen, store, hut: T.buildings().find((b) => b.kind === 2).id, working: working(), before: __look() };
   }, prof);
 }
 
@@ -64,32 +64,73 @@ const after = (t, s, ticks = 2500) => t.eval(([id, ticks]) => {
   return { jobs: jobs.join(">"), back, visited, end: __look() };
 }, [s.id, ticks]);
 
-const command = async (t, label, tick) => {
-  await t.tap(".hud-sheet-close", 5).catch(() => {});
-  await t.step(5);
+const sanctuary = (t, s) => t.eval(({ id, other }) => {
+  const camp = T.buildings().find((b) => b.kind === 3);
+  const shrine = T.building(S.buildingNear(8, camp.x + 10, camp.y + 9));
+  const caster = T.villagers().find((v) => v.id !== id && v.id !== other && v.id !== T.ui().chief && v.age >= 14 && !v.inside);
+  if (!shrine || !caster) throw new Error("missing sanctuary or available shaman");
+  return { shrine, caster: caster.id };
+}, s);
+
+const command = async (t, label) => {
+  if (await t.visible(".hud-sheet-close")) await t.tap(".hud-sheet-close", 5);
   await t.tap(".hud-cmd", 2);
   await t.tap(`.hud-cmd-item[data-ui-label="${label}"]`, 25);
-  if (tick) {
-    // No tick to press must say so, with the state (BUG-078: one unexplained failure, no trace of why).
-    const state = await t.page.evaluate(() => {
-      const g = __prehistoricRuntime.game;
-      const b = [...document.querySelectorAll(".hud-place")].find((e) => !e.hidden && e.getClientRects().length);
-      const seen = JSON.stringify({ tick: !!b, blocked: b?.classList.contains("blocked"), bar: g.barMode, s: g.cSInt, frozen: __prehistoricScreen.frozen, tile: [__prehistoricRuntime.touchMap.preview?.x, __prehistoricRuntime.touchMap.preview?.y], frame: g.missionFrame, dialog: !!document.querySelector("dialog[open]") });
-      b?.click();
-      return seen;
-    });
-    await t.step(25);
-    return state;
-  }
-  return "";
 };
+
+// A worker may be inside a building. Tap open ground and check the flag before
+// confirming, so a blocked tile can't masquerade as a failed order (BUG-078).
+const groupOrder = (order, cancel, active) => async (t, s) => {
+  await t.eval((id) => {
+    const v = T.villager(id);
+    S.look(v.x, v.y);
+    __run(25);
+    __prehistoricRuntime.game.cameraBFlag = false;
+  }, s.id);
+  await command(t, order);
+  const point = await t.eval(() => {
+    const rt = __prehistoricRuntime, sc = __prehistoricScreen;
+    const [cx, cy] = sc.centreTile();
+    const box = sc.element.getBoundingClientRect();
+    const k = sc.tileToCss(1, 1).x - sc.tileToCss(0, 0).x;
+    for (let dy = 2; dy <= 6; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if (rt.gridC[y]?.[x] !== 0 || rt.occupancyClass(x, y) !== 0) continue;
+      const at = sc.tileToCss(x, y);
+      const px = box.left + at.x + k / 2, py = box.top + at.y + k / 2;
+      if (document.elementFromPoint(px, py) === sc.element) return { x, y, px, py };
+    }
+    return null;
+  });
+  t.expect.ok(point, "open ground near the worker");
+  await t.page.touchscreen.tap(point.px, point.py);
+  await t.step(2);
+  const tile = { x: point.x, y: point.y };
+  t.expect.deepEqual(await t.eval(() => __prehistoricRuntime.touchMap.preview), tile, `${order} preview`);
+  t.expect.ok(await t.visible(".hud-place:not(.blocked)"), `${order} can be confirmed at ${tile.x},${tile.y}`);
+  await t.tap(".hud-place", 25);
+  t.expect.ok(await t.eval((key) => __prehistoricRuntime.game[key], active), `${order} on`);
+  t.expect.deepEqual(await t.eval(() => [...__prehistoricRuntime.game.outerLoopRowEndMarker].slice(0, 2)), [tile.x, tile.y], "flag on tapped tile");
+  await t.eval(() => __run(400));
+  await command(t, cancel);
+  t.expect.ok(!(await t.eval((key) => __prehistoricRuntime.game[key], active)), cancel);
+};
+
 const CASES = {
-  arms: async (t, s) => { await t.eval((id) => { const v = T.villager(id); S.look(v.x, v.y); __run(25); __prehistoricRuntime.game.cameraBFlag = false; }, s.id); const placing = await command(t, "orders.callToArms", true); t.expect.ok(await t.eval(() => __prehistoricRuntime.game.callToArmsActive), `call to arms on (${placing})`); await t.eval(() => __run(400)); await command(t, "orders.backToWork", false); t.expect.ok(!(await t.eval(() => __prehistoricRuntime.game.callToArmsActive)), "back to work"); },
-  rally: async (t, s) => { await t.eval((id) => { const v = T.villager(id); S.look(v.x, v.y); __run(25); __prehistoricRuntime.game.cameraBFlag = false; }, s.id); const placing = await command(t, "orders.formUp", true); t.expect.ok(await t.eval(() => __prehistoricRuntime.game.formUpActive), `form up on (${placing})`); await t.eval(() => __run(400)); await command(t, "orders.disband", false); t.expect.ok(!(await t.eval(() => __prehistoricRuntime.game.formUpActive)), "disbanded"); },
+  arms: groupOrder("orders.callToArms", "orders.backToWork", "callToArmsActive"),
+  rally: groupOrder("orders.formUp", "orders.disband", "formUpActive"),
   enemy: (t, s) => t.eval((id) => { const v = T.villager(id); const k = S.enemy(v.x + 4, v.y + 3); __run(500); if (k > 0) __prehistoricRuntime.denseState[1919 + k] = 0; for (const u of T.villagers()) {} __run(1); }, s.id),
   // The real choice of a new chief, when they stand on the map (a worker at a post cannot be tapped).
   chief: async (t, s) => {
     await t.tap(".hud-sheet-close", 5).catch(() => {});
+    if (s.prof === "cook") {
+      // Wait until the cook leaves for rest. Dismissing them via their panel would end their job.
+      await t.eval((id) => {
+        __run(120, () => __look().hat === 9);
+        __prehistoricRuntime.denseState[2121 + id] = 5;
+        __run(1500, () => !T.villager(id).inside);
+      }, s.id);
+    }
     const old = await t.eval(() => T.ui().chief);
     await t.eval((old) => S.set(old, { AGE: 99 }), old);
     await t.until(() => { __keep(); return T.ui().choosingChief; }, { max: 8000, chunk: 100, what: "choosing a new chief" });
@@ -97,17 +138,19 @@ const CASES = {
       if (await t.visible(".story-hud")) await t.page.evaluate(() => document.querySelector(".story-hud").click());
       await t.step(20);
     }
-    await t.until((id) => { const v = T.villager(id); return !v.inside && [69, 83, 84, 85].includes(v.type); }, { arg: s.id, max: 2500, chunk: 1, what: "on the map, not walking off" }).catch(() => {});
-    const v = await t.eval((id) => T.villager(id), s.id);
-    if (v.inside || !(await t.visible(".hud-prompt"))) return;
-    for (let i = 0; i < 12 && !s.chosen; i += 1) {
-      const at = await t.eval((id) => T.villager(id), s.id);
-      if (!at.inside) await t.tapTile(at.x, at.y);
-      const mine = await t.eval((id) => { const c = document.querySelector(".hud-chief-mark"); return c && !c.hidden; }, s.id);
-      if (mine) await t.tap(".hud-chief-mark", 20);
-      s.chosen = await t.eval((id) => T.ui().chief === id, s.id);
-      if (!s.chosen) await t.step(30);
-    }
+    await t.until((id) => !T.villager(id).inside, { arg: s.id, max: 2500, chunk: 1, what: "candidate on the map" });
+    const point = await t.eval((id) => {
+      const sc = __prehistoricScreen, e = __prehistoricRuntime.denseState;
+      const [x, y] = S.where(id);
+      S.look(x, y);
+      const rect = sc.element.getBoundingClientRect(), p = sc.tileToCss(x, y);
+      const scale = sc.viewTransform().cssPerGame;
+      return { x: rect.left + p.x + (11 + e[202 + id]) * scale, y: rect.top + p.y + (8 + e[303 + id]) * scale };
+    }, s.id);
+    await t.page.touchscreen.tap(point.x, point.y);
+    await t.step(1);
+    await t.tap(".hud-chief-mark", 20);
+    t.expect.equal(await t.eval(() => T.ui().chief), s.id, "chosen as the chief");
   },
   train: (t, s) => t.eval((id) => {
     const c = T.buildings().find((b) => b.kind === 3);
@@ -120,23 +163,54 @@ const CASES = {
   sleep: (t, s) => t.eval((id) => { __prehistoricRuntime.denseState[2121 + id] = 5; }, s.id),
   eat: (t, s) => t.eval((id) => { __prehistoricRuntime.denseState[2020 + id] = 5; }, s.id),
   heal: (t, s) => t.eval((id) => { __prehistoricRuntime.denseState[1919 + id] = 4; }, s.id),
+  // G05: an injured villager seeks a staffed sanctuary (kind 8), without
+  // a player casting a healing spell. A hut (kind 2) is for rest.
+  "automatic sanctuary care": async (t, s) => {
+    const { shrine, caster } = await sanctuary(t, s);
+    const result = await t.eval(({ shrine, caster, id }) => {
+      const e = __prehistoricRuntime.denseState;
+      if (!S.order(caster, shrine.x + 1, shrine.y + 1) || __run(600, () => e[8810 + shrine.id] === caster) < 0) {
+        throw new Error("the shaman did not take the post");
+      }
+      S.set(id, { HP: 4 });
+      if (__run(3000, () => __look().in === shrine.id) < 0) throw new Error("the worker never sought treatment");
+      const entryHp = e[1919 + id];
+      let treated = false;
+      const left = __run(1000, () => {
+        if (e[2828 + caster] === 55 && e[1919 + id] > entryHp) treated = true;
+        return __look().in !== shrine.id;
+      });
+      return { entryHp, treated, left, hp: e[1919 + id], max: e[6767 + id], hat: __look().hat };
+    }, { shrine, caster, id: s.id });
+    t.expect.ok(result.treated && result.left > 0, `treated inside and left (${JSON.stringify(result)})`);
+    t.expect.equal(result.hp, result.max, "full health on departure");
+    t.expect.equal(result.hat, HATS[s.prof], "job retained on departure");
+  },
   save: (t, s) => t.eval(() => { const rt = __prehistoricRuntime; rt.saveGameplayToStore(1); __run(30); rt.loadGameplayFromStore(1); }),
-  court: (t, s) => t.eval((id) => {
+  court: (t, s) => t.eval(([id, hat]) => {
     const rt = __prehistoricRuntime, e = rt.denseState, row = rt.mainArrays.aShort[0];
     const mate = T.villagers().find((v) => v.id !== id && v.age >= 14 && v.gender !== T.villager(id).gender && v.id !== T.ui().chief).id;
     window.__courting = true;
-    let paired = false;
+    const originalIds = new Set(T.villagers().map((v) => v.id));
+    let paired = false, entered = false, left = false, baby = false;
     for (let i = 0; i < 6000; i += 1) {
       __keep();
       if (row[18] >= 0) row[18] = Math.min(749, row[18] + 20);
       for (const v of T.villagers()) e[505 + v.id] = v.id === id || v.id === mate ? 95 : 40;
       S.step(1);
-      if ((e[8282 + id] & 127) !== 0) paired = true;
-      if (paired && (e[8282 + id] & 127) === 0) break;
+      const partner = e[8282 + id] & 127;
+      if (partner) paired = true;
+      if (!paired) continue;
+      const worker = __look();
+      if (worker.job === 69 || worker.hat !== hat) throw new Error(`job lost at tick ${i}: ${JSON.stringify(worker)}`);
+      if (worker.in && e[8749 + worker.in] === 2) entered = true;
+      if (entered && !partner && !worker.in) left = true;
+      if (entered && !partner && !baby) baby = T.villagers().some((v) => !originalIds.has(v.id) && v.type === 17);
+      if (baby && left) break;
     }
     window.__courting = false;
-    window.__paired = paired;
-  }, s.id),
+    if (!baby || !left) throw new Error(`birth incomplete: ${JSON.stringify({ paired, entered, left, baby })}`);
+  }, [s.id, HATS[s.prof]]),
 };
 
 const HATS = { builder: 12, gatherer: 2, cook: 9 };
@@ -147,9 +221,8 @@ const job = (name, prof) => ({
     t.expect.ok(s.working, "at work to begin with");
     await CASES[name](t, s);
     const r = await after(t, s);
-    if (name === "chief" && prof !== "cook") t.expect.ok(s.chosen, "chosen as the chief");
-    if (name === "court") t.expect.ok(await t.eval(() => window.__paired), "paired");
-    if (r.died !== undefined) return; // call to arms took them to the enemy
+    if (r.died !== undefined && ["arms", "rally", "enemy"].includes(name)) return;
+    t.expect.equal(r.died, undefined, "survived the interruption");
     // Training is an order of the player's, to another job.
     if (name === "train" && r.end.hat !== HATS[prof]) return;
     t.expect.equal(r.end.hat, HATS[prof], `the job's hat (${r.jobs})`);
@@ -160,6 +233,43 @@ const job = (name, prof) => ({
 export { stage, CASES, after };
 export default [
   ...Object.keys(CASES).flatMap((name) => ["builder", "gatherer", "cook"].map((prof) => job(name, prof))),
+  {
+    name: "jobs: sanctuary healing reaches a tapped builder who then returns to work (G06, BUG-075)",
+    async run(t) {
+      const s = await stage(t, "builder");
+      t.expect.ok(s.working, "building at the start");
+      if (await t.visible(".hud-sheet-close")) await t.tap(".hud-sheet-close", 5);
+      const { shrine, caster } = await sanctuary(t, s);
+      await t.eval((id) => {
+        S.bones(100);
+        __run(3000, () => !T.building(__site)?.site && !T.villager(id).inside);
+      }, s.id);
+      await t.tapTile(shrine.x + 1, shrine.y + 1);
+      // The camp may show a morale reply over the panel. Dismiss it as a player would.
+      for (let i = 0; i < 4 && await t.visible(".story-hud"); i++) {
+        await t.page.waitForTimeout(350);
+        await t.tap(".story-hud", 5);
+      }
+      await t.page.locator('.hud-item[data-code="19"]').tap({ timeout: 4000 });
+      t.expect.ok(await t.visible(".hud-prompt"), "the same tap starts aiming the spell");
+      await t.step(15);
+      t.expect.equal(await t.eval(() => __prehistoricRuntime.touchMap.preview), null, "no invisible draggable tile while aiming");
+      const v = await t.eval((id) => { S.set(id, { HP: 4 }); return T.villager(id); }, s.id);
+      await t.tapTile(v.x, v.y);
+      t.expect.ok(await t.visible(".hud-pick-marker") && await t.visible(".hud-fab:enabled"), "target marked for healing");
+      await t.tap(".hud-fab", 1);
+      const slot = await t.eval(() => __prehistoricRuntime.game.xSlotTable[0].slice(0, 3).map((row) => row[0]));
+      t.expect.deepEqual(slot, [shrine.id, 0, s.id], "healing queued for the builder");
+      const healed = await t.eval(({ caster, shrine, id }) => {
+        if (!S.order(caster, shrine.x + 1, shrine.y + 1)) return false;
+        return __run(1000, () => T.villager(caster)?.type === 94 && T.villager(id)?.hp > 35) > 0;
+      }, { caster, shrine, id: s.id });
+      t.expect.ok(healed, "the shaman cast healing and the builder recovered");
+      const r = await after(t, s);
+      t.expect.equal(r.end?.hat, HATS.builder, `builder's hat after healing (${r.jobs})`);
+      t.expect.ok(r.back >= 0, "back on a building site");
+    },
+  },
   {
     name: "jobs: the panel's head has the job's hat off the site too (BUG-075)",
     async run(t) {

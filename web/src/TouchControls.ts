@@ -1,11 +1,12 @@
 import { OriginalKey, type KeyState, type OriginalKeyName } from "./platform/Input";
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { TouchMap } from "./TouchMap";
-import { BLD_KIND, UNIT_AGE, UNIT_OFFSET_X, UNIT_OFFSET_Y } from "./core/DenseLayout";
+import { BLD_KIND, UNIT_AGE, UNIT_HP, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_RECORD } from "./core/DenseLayout";
 import type { WideScreen } from "./WideScreen";
-import { stepGameplayZAe } from "./ui/UiRuntime";
+import { adjustWeaponCount } from "./ui/LegacyZAe";
+import { stepLegacyEntityRecordCancel } from "./sim/units/LegacyEntityRecordCancel";
 
-/** Map gestures dispatch to tiles or unit IDs. Menus still use key sequences. */
+/** Map gestures dispatch to tiles or unit IDs. Build cards and horn orders use the active command list. */
 
 const DRAG_PX = 8; // CSS pixels a press may move and still count as a tap
 // Box select by long press (docs/box-select-idea.md, user 2026-10-16/17): still for LONG_MS, then
@@ -14,8 +15,9 @@ const LONG_MS = 700;
 const ARC_MS = 450;
 /** A second tap this soon after an order, within a tile of it, makes the villagers run (gameplay 7.1). */
 const DOUBLE_TAP_MS = 350;
+const EXIT_WAIT_TICKS = 40; // Keep the existing limit for a blocked exit.
 const ARC_SLOP_PX = 12;
-const EDGE_BAND = 0.1; // share of the screen at each edge where a box drag scrolls the view
+const EDGE_BAND = 0.1; // share of the screen at each edge where dragging scrolls the view
 const EDGE_SPEED = 110; // CSS pixels per second at the very edge (slow, like Warcraft's)
 const TILE_W = 22;
 const TILE_H = 16;
@@ -25,6 +27,8 @@ type Script = Generator<void, void, void>;
 export type TouchControls = {
   /** Call once per tick, before the key edges are forwarded to the game. */
   step(): void;
+  /** Complete a portrait selection when the villager emerges on the map. */
+  afterStep(): void;
   /** Drops queued taps, drags and box selects (input made before the game started). */
   cancel(): void;
   /** Centres the camera on map tile (tx, ty) (alerts, phase 3). */
@@ -49,9 +53,9 @@ export type TouchControls = {
   /** In an open bar (w == 2): moves its cursor (f.as:B) to `index` with left / right, then presses
    *  FIRE `presses` times (a row of portraits takes two: pick, then confirm; 0 only moves). */
   pickInBar(index: number, presses?: number): void;
-  /** In an open bar (w == 2): moves its cursor to `index`, then changes the item's number by
-   *  `delta` (UP / DOWN, the armoury's order count). Calls during a swipe add up. */
-  adjustInBar(index: number, delta: number): void;
+  /** Adjust just the tapped weapon in the open armoury. */
+  adjustInBar(index: number, delta: -1 | 1): void;
+  cancelAim(): void;
   fireAt(tx: number, ty: number): void;
   /** Selects our villager `id` as a tap on them on the map would (w == 1); from a building's bar,
    *  one inside is first brought out (get out!). */
@@ -62,7 +66,7 @@ export type TouchControls = {
    *  a weapon from the store onto them. */
   adultNear(clientX: number, clientY: number): number;
   /** Dragging near the screen's edge: the view follows; the map's lower edge is at `bottom`. */
-  edgePan(clientX: number, clientY: number, bottom: number): void;
+  edgePan(clientX: number, clientY: number, bottom: number, allowDown: boolean): void;
   /** A scripted key sequence is still running (the game must tick for it). */
   readonly busy: boolean;
   /** While set, a tap on the map goes here instead (with the villager tapped, or 0). */
@@ -71,7 +75,7 @@ export type TouchControls = {
   setViewedVillager(get: () => number): void;
   /** Told what a finger on the map is selecting (a villager or a building id; 0, 0: nothing), ahead of the game's steps. */
   setPreselectHandler(handler: (villager: number, building: number) => void): void;
-  /** Closes any open bar, the build cards or a selection (right soft key until w == 0). */
+  /** Closes any open bar, the build cards or a selection. */
   closeBars(): void;
   /** The start menu's choices (round 4) played into the original's menus from the main menu (Q 0):
    *  PLAY, then campaign / custom (Q 2), continue / new game (Q 3), yes to every question (Q 16:
@@ -139,13 +143,6 @@ export function attachTouchControls(
     yield;
   }
 
-  /** FIRE on its own: two FIREs less than about five ticks apart are the original's double press
-   *  (f.n:I, cleared once E:B passes 4), which ae() / d(byte) treat differently. */
-  function* tapFireAlone(): Script {
-    for (let i = 0; i < 10 && game.nInt > 0; i += 1) yield;
-    yield* tapKey(OriginalKey.FIRE);
-  }
-
   /** Steps a selection index toward `target` one key per press, then optionally confirms. */
   function* navigate(read: () => number, target: number, down: OriginalKeyName, up: OriginalKeyName, confirm: boolean): Script {
     // A screen ignores keys for its first few ticks (f.n:Z), so a press may not move anything;
@@ -161,20 +158,6 @@ export function attachTouchControls(
     }
     if (confirm && read() === target) yield* tapKey(OriginalKey.FIRE);
   }
-
-  /** Moves an open bar's cursor (f.as:B) to `target` at once: f.ae() with LEFT / RIGHT down, once
-   *  per step, as that many key presses would (a long villager list would take seconds). */
-  const jumpInBar = (target: number) => {
-    for (let i = 0; i < 64 && game.barMode === 2 && game.menuCursor !== target; i += 1) {
-      const before = game.menuCursor;
-      const right = before < target;
-      if (right) game.inputRight = true; else game.inputLeft = true;
-      stepGameplayZAe(runtime);
-      game.inputRight = false;
-      game.inputLeft = false;
-      if (game.menuCursor === before) return;
-    }
-  };
 
   const run = (next: Script) => { script = next; };
   // The last order a tap gave villagers (w 1): a second tap near it soon after makes it a run.
@@ -205,12 +188,21 @@ export function attachTouchControls(
     game.cRFlag = map.validate();
   }
 
+  function startPreview() {
+    if (!map.placing || map.preview) return;
+    const [tx, ty] = screen.centreTile();
+    movePreview(tx, ty);
+  }
+
   function tapMap(x: number, y: number) {
     if (game.loopMode !== 1 || game.cameraBFlag || game.columnScrollDelta || game.rowScrollDelta) return;
     const [rawX, rawY] = tileAt(x, y);
     const tx = Math.max(0, Math.min(game.mapWidth - 1, rawX));
     const ty = Math.max(0, Math.min(rowLimit() - 1, rawY));
-    if (game.barMode === 3) { movePreview(tx, ty); return; }
+    if (game.barMode === 3) {
+      if (map.placing) movePreview(tx, ty);
+      return;
+    }
 
     const cell = unitAt(tx, ty);
     const villager = villagerAt(x, y);
@@ -218,14 +210,12 @@ export function attachTouchControls(
     const barOpen = game.barMode === 2 || game.barMode === 4;
     const viewed = barOpen && cell < 0 && cell >= -30 && runtime.denseState[BLD_KIND - cell] === 6 ? viewedVillager() : 0;
     if (viewed > 0) {
-      run((function* () {
-        yield* selecting(viewed);
-        if (game.selectedId === viewed) map.order(tx, ty, false);
-      })());
+      selectPortrait(viewed, { x: tx, y: ty, building: -cell });
       return;
     }
     const target = tapWillSelect(x, y);
     if (target) {
+      leaving = null;
       const [id, building] = target;
       if (building && barOpen && game.qCounter === building) return;
       lastOrder = null;
@@ -260,23 +250,33 @@ export function attachTouchControls(
     refresh();
   }
 
-  /** Selects villager `id`: out of their building first if they are inside. */
-  function* selecting(id: number): Script {
-    if (!tileOf(id)) {
-      // Inside a building: its bar's FIRE, FIRE on the portrait (get out!). The original drops
-      // a selection made while they are inside as soon as they step out, so they are selected
-      // once they are on the map.
-      const slot = Array.from(runtime.mainArrays.r.slice(0, game.frameLayoutAR)).indexOf(-id);
-      if (game.barMode !== 2 || slot < 0) return;
-      jumpInBar(slot);
-      yield;
-      if (game.menuCursor !== slot) return;
-      yield* tapFireAlone();
-      yield* tapFireAlone();
-      for (let i = 0; i < 40 && !tileOf(id); i += 1) yield;
+  type StoreTarget = { x: number; y: number; building: number };
+  let leaving: { id: number; store?: StoreTarget; remaining: number } | null = null;
+
+  function finishPortrait(id: number, store?: StoreTarget) {
+    lastOrder = null;
+    map.select(id);
+    if (store && game.selectedId === id && unitAt(store.x, store.y) === -store.building &&
+        runtime.denseState[BLD_KIND + store.building] === 6) map.order(store.x, store.y, false);
+  }
+
+  /** The portrait identifies a villager, even when the roster has reordered since the tap. */
+  function selectPortrait(id: number, store?: StoreTarget) {
+    if (game.loopMode !== 1 || game.barMode !== 2 || game.choosingChief || script ||
+        id < 1 || id > 50 || !runtime.mainArrays.r.slice(0, game.frameLayoutAR).includes(-id)) return;
+    const dense = runtime.denseState;
+    if ((dense[UNIT_HP + id] ?? 0) <= 0) return;
+    const inside = !tileOf(id);
+    if (inside) {
+      // Same exit order as confirming the portrait in LegacyZAf, without moving the menu cursor.
+      const building = dense[UNIT_RECORD + id] ?? 0;
+      if (building < 1 || building > 30 || (!game.entityFocusFlag && game.qCounter !== building)) return;
+      stepLegacyEntityRecordCancel(dense, runtime.gridC, id, building, true, true, (record) => runtime.completeEntityRecord(record));
     }
-    yield* backOut();
-    if (tileOf(id)) map.select(id);
+    runtime.stepZAh();
+    leaving = inside ? { id, store, remaining: EXIT_WAIT_TICKS } : null;
+    if (!inside) finishPortrait(id, store);
+    refresh();
   }
 
   /** What a tap at (x, y) will select, by tapMap's rules (BUG-085): an order, placing, a panel's
@@ -371,7 +371,7 @@ export function attachTouchControls(
 
   let mapTapHandler: ((villager: number) => void) | null = null;
   const tap = (x: number, y: number, on: Gesture["on"]) => {
-    if (on === "map" && mapTapHandler) { mapTapHandler(villagerAt(x, y)?.id ?? 0); return; }
+    if (on === "map" && mapTapHandler) { mapTapHandler(villagerAt(x, y)?.id ?? 0); refresh(); return; }
     if (on === "screen") tapScreen(x, y);
     else if (on === "map") tapMap(x, y);
   };
@@ -379,13 +379,30 @@ export function attachTouchControls(
   // ---- pointer gestures on the game screen ----
   type Gesture = {
     id: number; sx: number; sy: number; cx: number; cy: number; // CSS pixels: at the press, and now
-    x0: number; y0: number; gx: number; gy: number; // frame pixels: at the press, and now
+    x0: number; y0: number; // frame pixels at the press
     drag: boolean; on: "map" | "screen" | "top"; at: number; // performance.now() at the press
     /** Placing a building, pressed on its footprint: the drag moves it (UI design "放置建筑",
      *  2026-10-22), keeping the pressed tile's offset from the centre. */
     grip: [number, number] | null;
   };
   let gesture: Gesture | null = null;
+  let gestureFrame = 0;
+  let lastFrame = 0;
+
+  // Keep scrolling with the finger over the HUD, but target the nearest unobscured tile.
+  function dragPreview(g: Gesture) {
+    if (!g.grip || !map.placing || !map.preview || screen.frozen) return;
+    const rect = canvas.getBoundingClientRect();
+    const scale = 1 / screen.gamePixelsPerCssPixel();
+    const bounds = screen.placementBounds(g.cx - rect.left + TILE_W * scale);
+    const minY = bounds.top + (game.cSInt === 100 ? 24 : TILE_H) * scale;
+    const maxY = bounds.bottom - TILE_H * scale;
+    const y = Math.max(minY, Math.min(maxY, g.cy - rect.top));
+    const point = screen.locate(g.cx, rect.top + y);
+    const [tx, ty] = tileAt(point.x, point.y);
+    movePreview(tx - g.grip[0], ty - g.grip[1]);
+  }
+
   // A second finger on the map while the first drags it: pinch zoom about the point between them
   // (user 2026-10-29), moving both pans too. Never a tap; when one finger lifts, the other drags on.
   let pinch: { id: number; x: number; y: number } | null = null; // client pixels
@@ -416,11 +433,13 @@ export function attachTouchControls(
         if (map.preview) grip = [tx - map.preview.x, ty - map.preview.y];
       }
     }
-    gesture = { id: event.pointerId, sx: event.clientX, sy: event.clientY, cx: event.clientX, cy: event.clientY, x0: gx, y0: gy, gx, gy, drag: grip !== null, on, at: performance.now(), grip };
+    gesture = { id: event.pointerId, sx: event.clientX, sy: event.clientY, cx: event.clientX, cy: event.clientY, x0: gx, y0: gy, drag: false, on, at: performance.now(), grip };
     if (on === "map") {
       const will = grip ? null : tapWillSelect(gx, gy);
       if (will) preselect(will[0], will[1]);
-      requestAnimationFrame(frame);
+      cancelAnimationFrame(gestureFrame);
+      lastFrame = performance.now();
+      gestureFrame = requestAnimationFrame(frame);
     }
   });
 
@@ -445,7 +464,6 @@ export function attachTouchControls(
     }
     if (!gesture || event.pointerId !== gesture.id) return;
     event.preventDefault();
-    const { x: gx, y: gy } = toGame(event);
     if (box) {
       box.x = event.clientX;
       box.y = event.clientY;
@@ -453,21 +471,17 @@ export function attachTouchControls(
     } else if (!gesture.drag) {
       // Before the arc shows, a small move already pans; once it shows, it takes a bigger one.
       const moved = Math.hypot(event.clientX - gesture.sx, event.clientY - gesture.sy);
-      const arcShown = performance.now() - gesture.at >= LONG_MS;
+      const arcShown = !gesture.grip && performance.now() - gesture.at >= LONG_MS;
       if (moved > (arcShown ? ARC_SLOP_PX : DRAG_PX)) { gesture.drag = true; arc.style.display = "none"; }
     }
-    if (gesture.grip) {
-      const [tx, ty] = tileAt(gx, gy);
-      movePreview(tx - gesture.grip[0], ty - gesture.grip[1]);
-    } else if (!box && gesture.drag && gesture.on === "map") {
+    if (!gesture.grip && !box && gesture.drag && gesture.on === "map") {
       const k = screen.gamePixelsPerCssPixel();
       screen.panBy((gesture.cx - event.clientX) * k, (gesture.cy - event.clientY) * k);
       follow = true;
     }
-    gesture.gx = gx;
-    gesture.gy = gy;
     gesture.cx = event.clientX;
     gesture.cy = event.clientY;
+    if (gesture.grip && gesture.drag) dragPreview(gesture);
   });
 
   /** One finger of a pinch lifted: the other one drags on. */
@@ -495,7 +509,7 @@ export function attachTouchControls(
       return;
     }
     // A press held past the arc's start without completing it is no tap.
-    if (!g.drag && performance.now() - g.at < LONG_MS) { tap(g.x0, g.y0, g.on); return; }
+    if (!g.grip && !g.drag && performance.now() - g.at < LONG_MS) { tap(g.x0, g.y0, g.on); return; }
   };
   canvas.addEventListener("pointerup", finish);
   canvas.addEventListener("pointercancel", (event) => {
@@ -508,31 +522,40 @@ export function attachTouchControls(
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
   /** A finger near the screen's edge (the map's lower edge at `bottom`) moves the view; true if it did. */
-  const edgePan = (x: number, y: number, bottom: number): boolean => {
+  const edgePan = (x: number, y: number, bottom: number, allowDown = true, seconds = 1 / 60): boolean => {
     const rect = canvas.getBoundingClientRect();
-    const push = (position: number, low: number, size: number) => {
+    const push = (position: number, low: number, size: number, allowEnd = true) => {
       const band = size * EDGE_BAND;
       if (position < low + band) return -(1 - Math.max(0, position - low) / band);
-      if (position > low + size - band) return 1 - Math.max(0, low + size - position) / band;
+      if (allowEnd && position > low + size - band) return 1 - Math.max(0, low + size - position) / band;
       return 0;
     };
     const dx = push(x, rect.left, rect.width);
-    const dy = push(y, rect.top, bottom - rect.top);
+    const dy = push(y, rect.top, bottom - rect.top, allowDown);
     if (dx === 0 && dy === 0) return false;
-    const step = (EDGE_SPEED / 60) * screen.gamePixelsPerCssPixel();
+    const step = EDGE_SPEED * seconds * screen.gamePixelsPerCssPixel();
     screen.panBy(dx * step, dy * step);
     return true;
   };
 
   /** Every display frame while a finger is on the map: the long-press arc, the box's start, and
-   *  the slow scroll while a box is dragged near the screen's edge. */
+   *  edge scrolling during box selection or placement. */
   function frame(now: number): void {
     if (!gesture || gesture.on !== "map") return;
+    const seconds = Math.max(0, Math.min(50, now - lastFrame)) / 1000;
+    lastFrame = now;
     // A drag or a long press is no tap: nothing selected after all.
     if (preselected && (gesture.drag || box || now - gesture.at >= LONG_MS)) preselect(0, 0);
     if (box) {
       const rect = canvas.getBoundingClientRect();
       if (edgePan(box.x, box.y, rect.bottom)) updateBox();
+    } else if (gesture.grip) {
+      // A stationary press and the shaman's spell target do not scroll the map.
+      if (gesture.drag && map.placing && map.preview && game.cSInt !== 3 && !screen.frozen &&
+          edgePan(gesture.cx, gesture.cy, canvas.getBoundingClientRect().bottom, true, seconds)) {
+        follow = true;
+        dragPreview(gesture);
+      }
     } else if (!gesture.drag && !script && game.loopMode === 1 && game.barMode !== 3) {
       const progress = (now - gesture.at - LONG_MS) / ARC_MS;
       if (progress >= 1) startBox();
@@ -544,7 +567,7 @@ export function attachTouchControls(
         arcFill.style.strokeDasharray = `${progress * 100} 100`;
       }
     }
-    requestAnimationFrame(frame);
+    gestureFrame = requestAnimationFrame(frame);
   }
 
   /** The arc is full: f.aE()'s fifth tick (its timer F set to 4), so u:Z turns on with the pressed
@@ -586,10 +609,26 @@ export function attachTouchControls(
     for (let i = 0; i < 4 && game.loopMode === 1 && game.barMode !== 0; i += 1) yield* tapKey(OriginalKey.SOFT_RIGHT);
   }
 
-  let lastW = game.barMode;
-  // adjustInBar(): the steps still to press, and whether its script is the one running.
-  let pendingSteps = 0;
-  let adjusting: Script | null = null;
+  function activateCommand(codes: readonly number[]) {
+    leaving = null;
+    // Populate the same command list the game uses, so unavailable actions stay unavailable.
+    runtime.runSelectionFlagsRefresh(true, false, false, false, true);
+    game.barMode = 2;
+    runtime.stepFrameSelectionTransition();
+    const entries = runtime.mainArrays.r.slice(0, game.frameLayoutAR);
+    const slot = entries.findIndex((code) => codes.includes(code));
+    if (slot < 0) { runtime.stepZAh(); refresh(); return; }
+    game.menuCursor = slot;
+    const code = entries[slot];
+    runtime.stepGameplayZAf();
+    if (code === 14 || code === 15) runtime.stepZAh();
+    else if (code === 10 || code === 13) {
+      runtime.stepFrameSelectionTransition();
+      game.pendingP = false;
+    }
+    startPreview();
+    refresh();
+  }
 
   const controls: TouchControls = {
     bindKey(button: HTMLElement, key: OriginalKeyName) {
@@ -608,25 +647,39 @@ export function attachTouchControls(
     get busy() { return script !== null; },
     pickInBar(index: number, presses = 1) {
       if (game.barMode !== 2) return;
+      if (screen.buildCardsOpen || screen.buildingMenuOpen) {
+        if (index < 0 || index >= game.frameLayoutAR || game.zlYInt === 4) return;
+        const code = runtime.mainArrays.r[index];
+        // Portraits still use the separate villager selection path. Only the HUD's
+        // confirmation button may request demolition, never a single item tap.
+        if (code === undefined || code < 0 || presses !== (code === 17 ? 2 : 1)) return;
+        game.menuCursor = index;
+        runtime.stepGameplayZAf();
+        if (code === 17 && game.zlYInt === 3) runtime.stepLegacyL(-2);
+        startPreview();
+        refresh();
+        return;
+      }
       run((function* () {
         yield* navigate(() => game.menuCursor, index, OriginalKey.LEFT, OriginalKey.RIGHT, presses > 0);
         for (let i = 1; i < presses; i += 1) yield* tapKey(OriginalKey.FIRE);
       })());
     },
-    adjustInBar(index: number, delta: number) {
-      if (game.barMode !== 2) return;
-      pendingSteps += delta;
-      if (adjusting && script === adjusting) return;
-      adjusting = (function* () {
-        yield* navigate(() => game.menuCursor, index, OriginalKey.LEFT, OriginalKey.RIGHT, false);
-        yield; // the bar draws the newly selected item (its count turns adjustable)
-        while (pendingSteps !== 0 && game.barMode === 2 && game.menuCursor === index) {
-          yield* tapKey(pendingSteps > 0 ? OriginalKey.UP : OriginalKey.DOWN);
-          pendingSteps -= Math.sign(pendingSteps);
-        }
-        pendingSteps = 0;
-      })();
-      run(adjusting);
+    adjustInBar(index: number, delta: -1 | 1) {
+      if (!screen.buildingMenuOpen || game.barMode !== 2 || index < 0 || index >= game.frameLayoutAR) return;
+      const arrays = runtime.mainArrays;
+      const code = arrays.r[index];
+      const orders = arrays.aByte3[0]?.[game.zScratchAuByte];
+      if (code === undefined || code < 0 || code > 5 || !orders || orders[11] !== game.qCounter ||
+          runtime.denseState[BLD_KIND + game.qCounter] !== 0) return;
+      game.menuCursor = index;
+      adjustWeaponCount(arrays.s, index, orders, code, game.frameLayoutAT, delta);
+      refresh();
+    },
+    cancelAim() {
+      if (game.loopMode !== 1 || game.barMode !== 3 || !game.selectionFlags[2] || game.cSInt > 2) return;
+      runtime.stepLegacyL(-1);
+      refresh();
     },
     fireAt(tx, ty) { map.giveTo(tx, ty); },
     villagerTile: tileOf,
@@ -634,14 +687,18 @@ export function attachTouchControls(
       const { x, y, on } = screen.locate(clientX, clientY);
       return on === "map" ? villagerAt(x, y, { x: TILE_W, y: TILE_W, cells: 2, adults: true })?.id ?? 0 : 0;
     },
-    edgePan(clientX: number, clientY: number, bottom: number) { edgePan(clientX, clientY, bottom); },
-    selectVillager(id: number) {
-      if (game.loopMode === 1) run(selecting(id));
-    },
+    edgePan,
+    selectVillager: selectPortrait,
     setViewedVillager(get: () => number) { viewedVillager = get; },
     setPreselectHandler(handler) { preselectHandler = handler; },
     setMapTapHandler(handler: ((villager: number) => void) | null) { mapTapHandler = handler; },
-    closeBars() { run(backOut()); },
+    closeBars() {
+      if (!script && game.loopMode === 1 && game.barMode === 2 && !game.choosingChief &&
+          (game.entityFocusFlag || screen.buildingMenuOpen) && !game.kByte && game.selectionGroup === -1) {
+        runtime.stepZAh();
+        refresh();
+      } else run(backOut());
+    },
     startGame(plan) {
       const rows: Record<number, number> = { 0: 0, 2: plan.custom ? 1 : 0, 3: plan.resume ? 0 : 1, 13: plan.difficulty, 9: plan.map };
       run((function* () {
@@ -684,34 +741,13 @@ export function attachTouchControls(
     },
     command(codes: readonly number[]) {
       if (game.loopMode !== 1) return;
+      if (game.barMode === 0 && !script) { activateCommand(codes); return; }
       run((function* () {
         yield* backOut();
-        yield* tapKey(OriginalKey.SOFT_LEFT);
-        yield; // let the bar fill f.r
-        const slot = Array.from(runtime.mainArrays.r.slice(0, 8)).findIndex((code) => codes.includes(code));
-        if (game.barMode !== 2 || slot < 0) return;
-        const code = runtime.mainArrays.r[slot];
-        yield* navigate(() => game.menuCursor, slot, OriginalKey.LEFT, OriginalKey.RIGHT, true);
-        // Dismiss (14) and back to work (15) leave the original's command bar open: close it.
-        if (code === 14 || code === 15) { yield; yield* backOut(); }
+        if (game.loopMode === 1 && game.barMode === 0) activateCommand(codes);
       })());
     },
-    openBuildList() {
-      if (game.loopMode !== 1) return;
-      if (game.barMode !== 0 || script) { controls.command([10]); return; }
-      // What the command() keys do over five ticks, with nothing on screen for most of them: the
-      // left soft key's bar (f.W()), its cursor on "build", FIRE there (af()), the cards filling f.r
-      // (Z(), the pending redraw of f.j()).
-      runtime.runSelectionFlagsRefresh(true, false, false, false, true);
-      game.barMode = 2;
-      runtime.stepFrameSelectionTransition();
-      const slot = Array.from(runtime.mainArrays.r.slice(0, 8)).indexOf(10);
-      if (slot < 0) return;
-      jumpInBar(slot);
-      runtime.stepGameplayZAf();
-      runtime.stepFrameSelectionTransition();
-      game.pendingP = false;
-    },
+    openBuildList() { controls.command([10]); },
     openPause() {
       if (game.loopMode !== 1) return;
       run((function* () {
@@ -743,19 +779,26 @@ export function attachTouchControls(
       screen.centerOn(tx, ty);
     },
     cancel() {
+      leaving = null;
       script = null;
       box = null;
       follow = false;
     },
+    afterStep() {
+      if (!leaving) return;
+      const { id, store } = leaving;
+      if (game.loopMode !== 1 || game.barMode !== 0 || script || (runtime.denseState[UNIT_HP + id] ?? 0) <= 0) {
+        leaving = null;
+      } else if (tileOf(id)) {
+        leaving = null;
+        finishPortrait(id, store);
+      } else if (--leaving.remaining <= 0) leaving = null;
+    },
     step() {
       if (game.barMode !== 1) { lastOrder = null; map.feedback = null; }
-      if (game.barMode !== 3) map.preview = null;
+      if (!map.placing) map.preview = null;
       if (preselected) { preselectIdle = gesture || script ? 0 : preselectIdle + 1; if (preselectIdle > 1) preselect(0, 0); }
-      if (game.loopMode === 1 && game.barMode === 3 && lastW !== 3) {
-        const [tx, ty] = screen.centreTile();
-        movePreview(tx, ty);
-      }
-      lastW = game.barMode;
+      startPreview();
       stepInput();
     },
   };

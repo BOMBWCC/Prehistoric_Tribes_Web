@@ -45,17 +45,28 @@ const halfWidth = (value, at) => {
   } else if (value && typeof value === "object") for (const [key, inner] of Object.entries(value)) halfWidth(inner, `${at}.${key}`);
 };
 
+let helpLayout;
 for (const language of fs.readdirSync(dir).filter((name) => fs.statSync(path.join(dir, name)).isDirectory())) {
   const names = read(`${language}/speakers.json`, true);
   if (names && (!isObject(names) || !Object.values(names).every(isText))) errors.push(`${language}/speakers.json: { "code": "name" }`);
   for (const code of Object.keys(names ?? {})) if (!(code in faces)) errors.push(`${language}/speakers.json: ${code} is not in speakers.json`);
   const library = read(`${language}/names.json`, true);
   if (library && !(isObject(library) && ["male", "female"].every((list) => Array.isArray(library[list]) && library[list].every(isText)))) errors.push(`${language}/names.json: { "male": [names], "female": [names] }`);
-  // help.json (HelpCard.ts): { "sections": [{ "title": "...", "pages": ["..."] }] }, the pages may still be empty.
-  const help = read(`${language}/help.json`, true);
-  if (help && !(isObject(help) && Array.isArray(help.sections) && help.sections.length > 0
-    && help.sections.every((section) => isObject(section) && isText(section.title) && Array.isArray(section.pages) && section.pages.every(isText))))
-    errors.push(`${language}/help.json: { "sections": [{ "title": "...", "pages": ["...", ...] }] }`);
+  // Each translation follows the same chapters and uses the same topic icons.
+  const help = read(`${language}/help.json`);
+  if (!Array.isArray(help?.sections) || help.sections.length !== 4 || !help.sections.every((section) =>
+    isText(section?.title) && Array.isArray(section.pages) && section.pages.length &&
+    section.pages.every((page) => isText(page?.title) && isText(page.text) && isText(page.icon)))) {
+    errors.push(`${language}/help.json: expected four nonempty sections with a title, text and icon for each topic`);
+  } else {
+    const icons = help.sections.map((section) => section.pages.map((page) => page.icon));
+    for (const icon of icons.flat()) {
+      if (!/^[a-z0-9-]+$/.test(icon) || !fs.existsSync(path.join(dir, `../hd/ui/${icon}.webp`)))
+        errors.push(`${language}/help.json: no picture hd/ui/${icon}.webp`);
+    }
+    helpLayout ??= JSON.stringify(icons);
+    if (helpLayout !== JSON.stringify(icons)) errors.push(`${language}/help.json: chapter or topic mismatch`);
+  }
   const texts = read(`${language}/ui.json`, true);
   if (texts) {
     if (!(isObject(texts) && Object.values(texts).every((group) => isObject(group) && Object.values(group).every(isText)))) errors.push(`${language}/ui.json: { "group": { "name": "text" } }`);

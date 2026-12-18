@@ -612,6 +612,8 @@ export function stepFrameSelectionTransitionInner(rt: LegacyRuntimeState): void 
         ar: raw.ar,
       };
       stepLegacyZAa(aaState);
+      // Keep the same armoury row for edits that aa() used to read the displayed orders.
+      rt.game.zScratchAuByte = aaState.au;
       rt.game.frameLayoutAv = aaState.av;
       raw.at = aaState.at;
       raw.ar = aaState.ar;

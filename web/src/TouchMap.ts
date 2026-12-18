@@ -37,13 +37,19 @@ export class TouchMap {
     this.feedback = rt.occupancyClass(x, y) === 2 ? null : { tx: x, ty: y, icon, at: performance.now() };
   }
 
+  /** Weapons and spells aimed at people share bar 3, but have no draggable map tile. */
+  get placing(): boolean {
+    const g = this.rt.game;
+    return g.loopMode === 1 && g.barMode === 3 && g.cSInt >= 3;
+  }
+
   /** Recheck the footprint on confirmation, even if a finger moved after the last tick. */
   footprint() {
     const rt = this.rt, g = rt.game;
-    if (g.loopMode !== 1 || g.barMode !== 3 || !this.preview) return null;
+    if (!this.placing || !this.preview) return null;
     const { x, y } = this.preview;
     const kind = g.cSInt;
-    if (kind <= 3 || kind === 100) return { column: x, row: y, columns: 1, rows: 1 };
+    if (kind === 3 || kind === 100) return { column: x, row: y, columns: 1, rows: 1 };
     const table = rt.packedOffsets[T_BUILDING] ?? 0;
     const columns = Math.max(1, rt.packedBytes[table + 104 + kind] ?? 1);
     const rows = Math.max(1, rt.packedBytes[table + 130 + kind] ?? 1);
@@ -56,7 +62,7 @@ export class TouchMap {
     if (!area) return false;
     const { column: x, row: y } = area;
     if (g.cSInt === 100) return (rt.gridC[y]?.[x] ?? -1) >= 0 && rt.occupancyClass(x, y) !== 2;
-    if (g.cSInt <= 3) return g.cSInt === 3;
+    if (g.cSInt === 3) return true;
     return rt.canPlaceFootprint(rt.gridC, x, y, g.cSInt, true);
   }
 

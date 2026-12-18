@@ -1,8 +1,134 @@
 {
   "sections": [
-    { "title": "Controls", "pages": [] },
-    { "title": "How to play", "pages": [] },
-    { "title": "Villager skills", "pages": [] },
-    { "title": "About", "pages": [] }
+    {
+      "title": "Controls",
+      "pages": [
+        {
+          "icon": "cmd-map",
+          "title": "Explore the map",
+          "text": "Drag with one finger to look around. Pinch or spread two fingers to zoom. Tap the horn and choose Mini map for a wider view."
+        },
+        {
+          "icon": "cmd-villagers",
+          "title": "Select villagers",
+          "text": "Tap a villager to see their details. To select a group, hold the map until the ring fills, then drag a box around them. Tap × to clear the selection."
+        },
+        {
+          "icon": "sk-legs",
+          "title": "Walk or run",
+          "text": "Select a villager and tap open ground to walk there. Double-tap a target to run. Villagers carrying supplies or armed with a stone can only walk."
+        },
+        {
+          "icon": "sk-basket",
+          "title": "Gather or hunt",
+          "text": "Select a villager. Tap a tree for wood, rocks for stone or a bush for berries. Tap a splash to fish, an animal to hunt or an enemy to attack."
+        },
+        {
+          "icon": "bld-hut",
+          "title": "Place a building",
+          "text": "Clear your selection. Tap Build and swipe to choose. Drag to the edge to scroll. When the base is green, tap the tick and send workers to the site."
+        },
+        {
+          "icon": "repair",
+          "title": "Inspect a building",
+          "text": "Clear your selection before tapping a building to see options such as upgrade, repair and demolish. With villagers selected, the tap gives them a job."
+        },
+        {
+          "icon": "spear",
+          "title": "Hand out weapons",
+          "text": "Open the store and drag a weapon up to an adult. Release when a ring appears at their feet. They will fetch it. You can also tap the weapon, the villager and the tick."
+        },
+        {
+          "icon": "cmd-rally",
+          "title": "Rally the tribe",
+          "text": "Tap the horn for Form up or Call to arms. Drag the flag or tap a spot. Hold it at the edge to scroll. Tap the tick. Use the horn again to cancel."
+        },
+        {
+          "icon": "cmd-horn",
+          "title": "Save a squad",
+          "text": "Select villagers and tap + on the right to save a squad. Tap its icon to select the squad and find them on the map. Hold the icon to replace or disband the squad."
+        },
+        {
+          "icon": "glyph-save",
+          "title": "Messages and saves",
+          "text": "Tap a message marked › to jump to the event. Open the top-right menu and choose Save. Your progress stays in this browser. Clearing site data removes it."
+        }
+      ]
+    },
+    {
+      "title": "How to play",
+      "pages": [
+        {
+          "icon": "bld-store",
+          "title": "Start a village",
+          "text": "Send villagers to cut wood and gather stone while others build a store. Builders fetch materials in batches. If work stops, check your wood and stone in the top bar."
+        },
+        {
+          "icon": "bld-kitchen",
+          "title": "Feed the tribe",
+          "text": "Gather food and build a kitchen. Select an adult and tap the kitchen to put them to work as a cook. If people go hungry despite a full store, check the kitchen first."
+        },
+        {
+          "icon": "bld-nursery",
+          "title": "Make room for families",
+          "text": "Each hut sleeps four. Compare the population and housing figures in the top bar. Build huts as families grow and a nursery where children can play."
+        },
+        {
+          "icon": "bld-sanctuary",
+          "title": "Treat injuries",
+          "text": "Send a villager to the sanctuary to serve as shaman. Wounded villagers can visit when there is room. To send the shaman out, choose healing, tap the patient and confirm."
+        },
+        {
+          "icon": "bld-armoury",
+          "title": "Make weapons",
+          "text": "Assign a villager to the armoury. Tap a weapon to order one more or tap the minus sign to order one fewer. Hand out finished weapons at the store."
+        },
+        {
+          "icon": "bld-tower",
+          "title": "Defend the village",
+          "text": "Give villagers weapons before sending them to the gym for melee training or the range for throwing practice. Post a thrower in a tower to attack approaching enemies."
+        },
+        {
+          "icon": "chief-hat",
+          "title": "Choose a chief",
+          "text": "When the chief dies, tap an adult on the map to inspect their skills. Tap another candidate to compare. Confirm your choice with the tick beside the hat."
+        }
+      ]
+    },
+    {
+      "title": "Villager skills",
+      "pages": [
+        {
+          "icon": "pt-man",
+          "title": "Read the panel",
+          "text": "Tap a villager to check their age, mood, weapon and pack. The three bars show health, hunger and tiredness. Bubbles overhead tell you what they need."
+        },
+        {
+          "icon": "bld-disco",
+          "title": "Rest and mood",
+          "text": "Tired villagers stop to rest and may go home to sleep. To lift spirits, build a disco and assign a villager to work there as the DJ."
+        },
+        {
+          "icon": "sk-hammer",
+          "title": "Learn by doing",
+          "text": "Skills improve with practice. Send skilled gatherers to find food and builders to construction sites. Cooking, making weapons and practising magic also build skill."
+        },
+        {
+          "icon": "sk-eyes",
+          "title": "Training and scouting",
+          "text": "The gym and range train fighters to skill level 5. Upgrade the buildings to level 2 to train up to 7. Send scouts to the PIA centre to extend their sight."
+        }
+      ]
+    },
+    {
+      "title": "About",
+      "pages": [
+        {
+          "icon": "glyph-help",
+          "title": "Prehistoric Tribes",
+          "text": "An unofficial, fan-made web edition of the 2008 mobile game, redesigned for touchscreens. The original game and its assets belong to their respective owners."
+        }
+      ]
+    }
   ]
 }

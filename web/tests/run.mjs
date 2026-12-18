@@ -73,7 +73,7 @@ async function makeContext(test) {
       throw new Error(`${what} not reached in ${max} frames`);
     },
     /** A tap on map tile (x, y) as a finger does it (the view first moved there). */
-    async tapTile(x, y) {
+    async tapTile(x, y, frames = 10) {
       await page.evaluate(([x, y]) => { S.look(x, y); for (let i = 0; i < 20; i += 1) S.step(1); window.__prehistoricRuntime.game.cameraBFlag = false; }, [x, y]);
       await page.evaluate(([x, y]) => {
         const screen = window.__prehistoricScreen;
@@ -84,7 +84,7 @@ async function makeContext(test) {
         fire("pointerdown");
         fire("pointerup");
       }, [x, y]);
-      await t.step(10);
+      await t.step(frames);
     },
     /** A click on the first visible element matching `selector`, then `frames` frames. */
     async tap(selector, frames = 10) {

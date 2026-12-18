@@ -9,18 +9,37 @@ This project is made by [BOMBWCC](https://github.com/BOMBWCC) together with Clau
 
 > An unofficial fan remake, for learning and sharing only. The original game and its art, music and text belong to their respective owners.
 
-**Play online**: <https://bombwcc.github.io/Prehistoric_Tribes_Web/> (on a phone, hold it upright and use "Add to Home Screen" for full screen)
+**[Play online](https://bombwcc.github.io/Prehistoric_Tribes_Web/)** · [Report a problem](https://github.com/BOMBWCC/Prehistoric_Tribes_Web/issues)
+
+On a phone, play in portrait mode. Use **Add to Home Screen** to launch the game in full screen.
+
+## Touch controls
+
+| To | Gesture |
+|---|---|
+| Explore | Drag the map with one finger. Pinch to zoom. Tap the horn and choose **Mini map** to see the whole area. |
+| Select a group | Hold the map until the ring fills, then drag a box around the villagers. Tap × to clear the selection. |
+| Give an order | Tap a villager, then tap open ground to walk or a resource to gather it. Double-tap to run. Villagers carrying supplies or throwing stones can only walk. |
+| Call someone out of a building | Open the building or the horn’s **Villagers** list. Tap a portrait to inspect it, then ✓ to call the villager outside. Going back leaves them at work. |
+| Place a building or flag | Drag the preview to the screen edge to scroll the map. Tap ✓ to confirm. For a new building, select a villager and tap the site to start construction. |
+| Hand out a weapon | Drag a weapon from the store onto an adult villager. Release when a ring appears at their feet. |
+
+Open **Menu → Help** during a game for 22 pages in four chapters, in English and Simplified Chinese. Choose a topic at the top or page through the guide.
 
 ## Run it locally
 
-Needs Node.js 20 or later.
+GitHub Pages builds with Node.js 20. The function tests need a version that supports `--experimental-strip-types`. We tested with Node.js 26.5.0.
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev          # dev server at http://localhost:5173 (on a phone on the same Wi-Fi, use the computer's LAN address)
 npm run build        # type check + bundle into web/dist/
 ```
+
+## Development notes (Chinese)
+
+[Project handoff](docs/handoff.zh-CN.md) · [Milestones and releases](docs/milestones.md) · [Development log](docs/dev-log.md) · [Bug tracker](docs/bugs.md)
 
 ## Tests
 
@@ -29,9 +48,10 @@ cd web
 npm test             # function tests: scripts/verify-*.mjs, one per ported original method
 npm run scenarios    # scenario tests: tests/scenarios/*.mjs, play a game in headless Chrome and check the rules and the UI
 npm run scenarios -- touch-map BUG-085  # Check direct orders, panel response and low-health bars
+npm run scenarios -- "help:" "placing:" "armoury:" "portrait timing" BUG-093
 ```
 
-The scenario tests use the Google Chrome installed on your machine. To run only some, give words from their names, e.g. `npm run scenarios -- build hut`.
+Scenario tests use a local installation of Google Chrome. Each filter matches part of a scenario name. See the [manual test checklist](web/tests/test-cases.md) for device checks.
 
 ## Layout
 
@@ -123,7 +143,7 @@ Paths are relative to `web/src/`. A `Legacy*.ts` file is a line-by-line translat
 | File | What it does |
 |---|---|
 | `WideScreen.ts` | the screen and the view: where it looks, dragging, zooming, screen points to tiles |
-| `TouchControls.ts`, `TouchMap.ts` | Map taps use unit IDs or world tiles. Panning keeps a placement preview on its chosen tile. On desktop, use the mouse. Arrow keys and Enter do not activate a map cursor. |
+| `TouchControls.ts`, `TouchMap.ts` | Map orders use villager IDs and tile coordinates. Dragging a building or flag to the edge scrolls the map and updates the preview. Desktop players use the mouse. |
 | `Hud.ts` | the in-game interface: top bar, build button and list, command button (call to arms, form up, villagers, mini map), building panel, villager panel, squads, placing buildings and flags, choosing a chief, game menu |
 | `StartMenu.ts` | the start menu: campaign / custom, difficulty, maps, language, sound |
 | `StoryHud.ts` | playing story and dialogue, the bottom dialogue box, villagers' replies, the win / lose and score pages |

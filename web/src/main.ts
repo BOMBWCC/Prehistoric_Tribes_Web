@@ -135,6 +135,7 @@ function tick(): void {
   // h(): v==1 runs n()/w()/u() plus the gameplay HUD's element scan, v==0
   // runs F() (the frame dispatch).
   runtime.stepGameplayFramePrep();
+  touch.afterStep();
   runtime.input.endTick();
   keys.endTick();
   refreshDebugOverlay();

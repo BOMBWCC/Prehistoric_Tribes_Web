@@ -67,6 +67,16 @@ export type LegacyZAeCallbacks = {
   readonly onAh?: () => void;
 };
 
+/** The panel is indexed by slot, the production queue by weapon code. */
+export function adjustWeaponCount(
+  counts: Int8Array, slot: number, orders: Int8Array | undefined, code: number, limit: number, delta: -1 | 1,
+): void {
+  const value = (counts[slot] ?? 0) + delta;
+  if (value < 0 || value > limit) return;
+  counts[slot] = value;
+  if (orders) orders[code] = value;
+}
+
 export function stepLegacyZAe(state: LegacyZAeState, callbacks: LegacyZAeCallbacks = {}): void {
   if (state.nInt > 1) {
     state.nInt = 0;
@@ -99,10 +109,7 @@ export function stepLegacyZAe(state: LegacyZAeState, callbacks: LegacyZAeCallbac
       state.y -= 1;
       return;
     }
-    if ((state.s[state.as] ?? 0) >= state.at) return;
-    state.s[state.as] = (state.s[state.as] ?? 0) + 1;
-    const row = state.tiles[0]?.[state.zScratchAuByte];
-    if (row) row[state.r[state.as] ?? 0] = state.s[state.as] ?? 0;
+    adjustWeaponCount(state.s, state.as, state.tiles[0]?.[state.zScratchAuByte], state.r[state.as] ?? 0, state.at, 1);
     return;
   }
 
@@ -112,10 +119,7 @@ export function stepLegacyZAe(state: LegacyZAeState, callbacks: LegacyZAeCallbac
       state.y += 1;
       return;
     }
-    if ((state.s[state.as] ?? 0) <= 0) return;
-    state.s[state.as] = (state.s[state.as] ?? 0) - 1;
-    const row = state.tiles[0]?.[state.zScratchAuByte];
-    if (row) row[state.r[state.as] ?? 0] = state.s[state.as] ?? 0;
+    adjustWeaponCount(state.s, state.as, state.tiles[0]?.[state.zScratchAuByte], state.r[state.as] ?? 0, state.at, -1);
     return;
   }
 

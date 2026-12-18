@@ -1,19 +1,9 @@
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { languageFolder } from "./story/StoryData";
+import { ui } from "./text/UiText";
 
-/**
- * The help (user 2026-10-31, BUG-035; not the original's help screen 15, which drew the original's
- * frame and could not be left by touch): a card like the settings' -- the help plate on top, a
- * section's title and one of its pages, ▼ to the next page (after a section's last page the next
- * section, after the last the first again), dots for where it is, ✕ on the top edge back to the game
- * menu. Esc and the phone's back gesture close it too.
- *
- * The words are i18n/<language>/help.json: { "sections": [{ "title": "...", "pages": ["..."] }] }
- * (scripts/verify-i18n.mjs checks it); the pages are written with the game's texts later
- * (docs/texts/inventory.md §2.4) -- until then a section shows its title alone.
- */
-
-type Help = { sections: { title: string; pages: string[] }[] };
+type HelpPage = { icon: string; title: string; text: string };
+type Help = { sections: { title: string; pages: HelpPage[] }[] };
 
 /** Adds the card; returns the function that opens it. */
 export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () => void {
@@ -24,35 +14,70 @@ export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () =>
   dialog.innerHTML = `
     <form method="dialog">
       ${art("ui/deco-vine", "deco top")}${art("ui/deco-grass", "deco bottom")}
-      <span class="plate">${art("ui/plate-normal")}${art("ui/glyph-help", "glyph")}</span>
-      <h2 class="help-title"></h2>
-      <p class="help-page"></p>
-      <span class="help-dots"></span>
-      <button type="button" class="help-next" data-ui-label="a11y.next">${art("ui/btn-next")}</button>
+      <label class="help-index">
+        <span class="help-title"></span>
+        <select data-ui-label="a11y.helpTopic"></select>
+      </label>
+      <div class="help-content" aria-live="polite" aria-atomic="true">
+        ${art("ui/glyph-help", "help-icon")}
+        <h2></h2>
+        <p class="help-page"></p>
+      </div>
+      <div class="help-nav">
+        <button type="button" class="help-prev" data-ui-label="a11y.previous">${art("ui/btn-next")}</button>
+        <span class="help-count"></span>
+        <button type="button" class="help-next" data-ui-label="a11y.next">${art("ui/btn-next")}</button>
+      </div>
       <button class="corner no" value="close" data-ui-label="a11y.close">${art("ui/btn-close")}</button>
     </form>`;
-  const title = dialog.querySelector<HTMLElement>(".help-title")!;
+  const section = dialog.querySelector<HTMLElement>(".help-title")!;
+  const index = dialog.querySelector("select")!;
+  const content = dialog.querySelector<HTMLElement>(".help-content")!;
+  const title = dialog.querySelector("h2")!;
   const page = dialog.querySelector<HTMLElement>(".help-page")!;
-  const dots = dialog.querySelector<HTMLElement>(".help-dots")!;
+  const icon = dialog.querySelector<HTMLImageElement>(".help-icon")!;
+  const count = dialog.querySelector<HTMLElement>(".help-count")!;
+  const nav = dialog.querySelector<HTMLElement>(".help-nav")!;
 
-  /** Every page in order: a section with no pages yet is one page with its title alone. */
-  let pages: { title: string; text: string }[] = [];
-  let at = 0;
-  const draw = () => {
-    const shown = pages[at] ?? { title: "", text: "" };
+  // The native picker groups topics by section. Arrows loop through the whole guide.
+  let pages: (HelpPage & { section: string })[] = [];
+  const draw = (position: number) => {
+    const at = (position + pages.length) % pages.length;
+    const shown = pages[at]!;
+    index.selectedIndex = at;
+    section.textContent = shown.section;
+    content.scrollTop = 0;
     title.textContent = shown.title;
     page.textContent = shown.text;
-    dots.innerHTML = pages.map((_, i) => `<span${i === at ? ' class="on"' : ""}></span>`).join("");
+    icon.src = `hd/ui/${shown.icon}.webp`;
+    count.textContent = `${at + 1} / ${pages.length}`;
   };
-  dialog.querySelector(".help-next")!.addEventListener("click", () => { at = (at + 1) % Math.max(1, pages.length); draw(); });
+  index.addEventListener("change", () => draw(index.selectedIndex));
+  dialog.querySelector(".help-prev")!.addEventListener("click", () => draw(index.selectedIndex - 1));
+  dialog.querySelector(".help-next")!.addEventListener("click", () => draw(index.selectedIndex + 1));
 
-  const load = async (): Promise<void> => {
-    let help: Help = { sections: [] };
+  // A late response from a previous opening must not reset the new page or language.
+  let request = 0;
+  const load = async (id: number) => {
     try {
       const response = await fetch(`i18n/${languageFolder(runtime.language)}/help.json`);
-      if (response.ok) help = await response.json() as Help;
-    } catch { /* none: an empty card, still closable */ }
-    pages = help.sections.flatMap((section) => (section.pages.length > 0 ? section.pages : [""]).map((text) => ({ title: section.title, text })));
+      if (!response.ok) throw new Error("Help unavailable");
+      const help = await response.json() as Help;
+      if (id !== request || !dialog.open) return;
+      pages = help.sections.flatMap((group) => group.pages.map((entry) => ({ ...entry, section: group.title })));
+      if (!pages.length) throw new Error("Empty help");
+      index.replaceChildren(...help.sections.map(({ title, pages }) => {
+        const group = document.createElement("optgroup");
+        group.label = title;
+        group.append(...pages.map((entry) => new Option(entry.title)));
+        return group;
+      }));
+      index.disabled = false;
+      nav.hidden = false;
+      draw(0);
+    } catch {
+      if (id === request && dialog.open) page.textContent = ui("a11y.helpUnavailable");
+    }
   };
 
   // Keys pressed in the card must not reach the game (Esc closes the dialog itself).
@@ -68,10 +93,14 @@ export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () =>
 
   app.append(dialog);
   return () => {
-    at = 0;
-    draw();
+    index.disabled = true;
+    nav.hidden = true;
+    section.textContent = ui("menu.help");
+    title.textContent = page.textContent = "";
+    icon.src = "hd/ui/glyph-help.webp";
+    dialog.lang = languageFolder(runtime.language);
     dialog.showModal();
     if (!(history.state as { help?: boolean } | null)?.help) history.pushState({ help: true }, "");
-    void load().then(draw);
+    void load(++request);
   };
 }

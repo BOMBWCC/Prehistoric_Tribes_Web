@@ -9,18 +9,37 @@
 
 > 本项目是非官方的爱好者重制，仅供学习与交流。原作及其美术、音乐、文字的版权归原权利人所有。
 
-**在线试玩**：<https://bombwcc.github.io/Prehistoric_Tribes_Web/>（手机建议竖屏，从浏览器“添加到主屏幕”后打开）
+**[在线试玩](https://bombwcc.github.io/Prehistoric_Tribes_Web/)** · [反馈问题](https://github.com/BOMBWCC/Prehistoric_Tribes_Web/issues)
+
+手机建议竖屏游玩。在浏览器里选择“添加到主屏幕”，再从主屏幕打开即可全屏游玩。
+
+## 触屏操作速查
+
+| 操作 | 手势 |
+|---|---|
+| 查看地图 | 单指拖动，双指缩放。点号角里的“小地图”查看全局。 |
+| 框选村民 | 长按地图，等圆圈填满后拖出选框。点 × 取消选择。 |
+| 下达命令 | 点村民，再点空地让他走过去，点资源让他采集。双击目的地可跑步。背着物资或手持投掷用石头时只能走。 |
+| 叫村民出门 | 打开建筑面板或号角里的“村民名单”。点头像查看详情，点 ✓ 叫他出来。直接返回不会打断工作。 |
+| 放置建筑或旗子 | 把建筑虚影或旗子拖到屏幕边缘可滚动地图，点 ✓ 确认。放好建筑后，选村民再点工地开工。 |
+| 分发武器 | 从仓库把武器拖到成年村民身上，等脚下出现圆圈后松手。 |
+
+对局中打开**菜单 → 帮助**，可查阅中英文各 4 章、22 页的图文说明。点顶部主题可直接跳转，也能逐页翻看。
 
 ## 本地运行
 
-需要 Node.js 20 以上。
+GitHub Pages 使用 Node.js 20 构建。函数测试需要支持 `--experimental-strip-types` 的版本，本次使用 Node.js 26.5.0 验证。
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev          # 开发服务器 http://localhost:5173（手机连同一 Wi-Fi 用电脑的局域网地址）
 npm run build        # 类型检查 + 打包到 web/dist/
 ```
+
+## 开发记录
+
+[项目交接](docs/handoff.zh-CN.md) · [里程碑与发布进度](docs/milestones.md) · [开发日志](docs/dev-log.md) · [BUG 记录](docs/bugs.md)
 
 ## 测试
 
@@ -29,9 +48,10 @@ cd web
 npm test             # 函数测试：scripts/verify-*.mjs，逐个检查移植的原版方法
 npm run scenarios    # 场景测试：tests/scenarios/*.mjs，在无头 Chrome 里玩一局，检查玩法和界面
 npm run scenarios -- touch-map BUG-085  # 检查触屏下令、面板响应和低血量显示
+npm run scenarios -- "help:" "placing:" "armoury:" "portrait timing" BUG-093
 ```
 
-场景测试要用本机装的 Google Chrome；可以只跑名字里带某个词的，例如 `npm run scenarios -- build hut`。
+场景测试使用本机安装的 Google Chrome，命令末尾可加关键词筛选场景名称。手机复测可参考[手测清单](web/tests/test-cases.md)。
 
 ## 目录
 
@@ -123,7 +143,7 @@ docs/translation-zh-CN.json   原版自己的几个画面用的中文
 | 文件 | 管什么 |
 |---|---|
 | `WideScreen.ts` | 屏幕和视野：视野位置、拖动、缩放、屏幕坐标换算成格子 |
-| `TouchControls.ts`, `TouchMap.ts` | 地图点选和下令直接使用单位编号或地图格坐标，拖动视野不会改变放置目标。电脑上用鼠标操作，方向键和回车不会激活地图光标。 |
+| `TouchControls.ts`、`TouchMap.ts` | 地图点选和下令使用村民编号与地图格坐标。拖动建筑或旗子到屏幕边缘时滚动地图并更新预览。电脑上用鼠标操作。 |
 | `Hud.ts` | 游戏中的界面：顶栏、建造按钮和建造列表、命令按钮（全员备战、集结、村民名单、小地图）、建筑面板、村民面板、编队、放置建筑和旗子、选族长、游戏菜单 |
 | `StartMenu.ts` | 开始菜单：战役 / 自定义、难度、地图、语言、声音 |
 | `StoryHud.ts` | 剧情和对话的播放、底部对话框、村民回话、胜负结算页 |

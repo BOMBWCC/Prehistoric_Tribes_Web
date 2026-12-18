@@ -13,6 +13,28 @@ async function start(t, { stock = 0 } = {}) {
   }, stock);
 }
 
+// A stocked spear and an adult clear of the panel and the map's scrolling edges.
+const spearDrag = (t) => t.eval(() => {
+  const entry = document.querySelector('.hud-item[data-code="2"]');
+  const index = Number(entry.dataset.index);
+  __prehistoricRuntime.mainArrays.aShort[0][7] = 3;
+  __prehistoricRuntime.mainArrays.s[index] = 3;
+  S.step(2);
+  const r = entry.getBoundingClientRect();
+  const scr = __prehistoricScreen, box = scr.element.getBoundingClientRect();
+  const top = document.querySelector(".hud-sheet").getBoundingClientRect().top;
+  const k = scr.tileToCss(1, 1).x - scr.tileToCss(0, 0).x;
+  for (const v of T.villagers()) {
+    if (v.age < 14 || v.inside || v.held === 2) continue;
+    const at = scr.tileToCss(v.x, v.y);
+    const x = box.left + at.x + k / 2, y = box.top + at.y + k / 3;
+    if (y > 80 && y < top - 60 && x > 40 && x < innerWidth - 40) {
+      return { icon: { x: r.left + r.width / 2, y: r.top + r.height / 2, index }, v: { id: v.id, x, y } };
+    }
+  }
+  throw new Error("no adult in view for the spear");
+});
+
 async function select(t, id) {
   const v = await t.eval((id) => T.villager(id), id);
   await t.tapTile(v.x, v.y);
@@ -85,12 +107,13 @@ export default [
       t.expect.ok(await t.visible(".hud-group"), "the row of portraits");
       const group = await t.eval(() => T.ui().group);
       t.expect.ok(group >= 0, "a group selected");
-      await t.tap(".hud-member");
+      await t.page.locator(".hud-member").first().tap();
       t.expect.ok(await t.visible(".hud-villager"), "one villager's panel");
       t.expect.equal(await t.eval(() => document.querySelector(".hud-sheet-close").dataset.icon), "back", "the corner is back");
       t.expect.equal(await t.eval(() => T.ui().group), group, "still the whole group");
-      await t.tap(".hud-sheet-close");
+      await t.page.locator(".hud-sheet-close").tap();
       t.expect.ok(await t.visible(".hud-group"), "back to the row");
+      t.expect.equal(await t.eval(() => T.ui().group), group, "back kept the same group");
       await t.tap(".hud-sheet-close");
       t.expect.equal(await t.eval(() => T.ui().barMode), 0, "deselected");
     },
@@ -213,7 +236,17 @@ export default [
       const s = await start(t);
       const running = (ids) => t.eval((ids) => ids.filter((id) => __prehistoricRuntime.denseState[7777 + id] > 0), ids);
       // Never the tile they already head for: that one is a run (kept from the original, docs/gameplay.md 7.1).
-      const free = (id) => t.eval((id) => { const v = T.villager(id); for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (let d = 3; d < 12; d += 1) { const x = v.x + dx * d, y = v.y + dy * d; if (T.cell(x, y) === 0 && (x !== v.targetX || y !== v.targetY)) return [x, y]; } return null; }, id);
+      const free = (id) => t.eval((id) => {
+        const v = T.villager(id), g = __prehistoricRuntime.game;
+        // T.cell also returns 0 outside the map. Touch orders would clamp that to a different tile.
+        const rows = g.mapHeight - 2 - (g.selectionBa >> 5);
+        for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (let d = 3; d < 12; d++) {
+          const x = v.x + dx * d, y = v.y + dy * d;
+          if (x < 0 || y < 0 || x >= g.mapWidth || y >= rows) continue;
+          if (T.cell(x, y) === 0 && (x !== v.targetX || y !== v.targetY)) return [x, y];
+        }
+        throw new Error(`no free tile near ${v.x},${v.y}`);
+      }, id);
       // Each past the 0.35 s of a double tap, which frames in a test run through much faster than that.
       const tapGround = async (id) => { const p = await free(id); await t.page.waitForTimeout(400); await t.tapTile(p[0], p[1]); await t.step(5); };
       await boxSelect(t, s.id);
@@ -234,8 +267,21 @@ export default [
       await t.step(150);
       // The original's rule, not a bug: with the horn's call to arms on, everyone runs.
       await t.eval(() => { __prehistoricRuntime.game.callToArmsActive = true; });
-      await tapGround(s.id);
-      t.expect.deepEqual(await running([s.id]), [s.id], "call to arms: runs");
+      // The villager may have arrived and stopped by step 15. Observe the actual run
+      // toward the tapped tile during the same 15 steps, starting after the order.
+      const [x, y] = await free(s.id);
+      await t.page.waitForTimeout(400);
+      await t.tapTile(x, y, 0);
+      const runFrames = await t.eval(([id, x, y]) => {
+        const frames = [];
+        for (let i = 1; i <= 15; i++) {
+          S.step(1);
+          const v = T.villager(id);
+          if (v.targetX === x && v.targetY === y && __prehistoricRuntime.denseState[7777 + id] > 0) frames.push(i);
+        }
+        return frames;
+      }, [s.id, x, y]);
+      t.expect.ok(runFrames.length > 0, `call to arms: villager ${s.id} runs toward ${x},${y}`);
     },
   },
   {
@@ -404,7 +450,63 @@ export default [
       await t.tapTile(store.x + 1, store.y + 1);
       await t.tap('.hud-item[data-code="1"]', 10);
       t.expect.equal(await bar(), 3, "aiming");
+      t.expect.equal(await t.eval(() => __prehistoricRuntime.touchMap.preview), null, "no draggable tile while choosing a person");
       t.expect.ok(await t.visible(".hud-prompt"), "the prompt");
+    },
+  },
+  {
+    name: "store: a weapon tap opens aiming immediately, cancelling leaves the stock intact",
+    async run(t) {
+      const s = await start(t, { stock: 100 });
+      const b = await t.eval((id) => T.building(id), s.store);
+      await t.tapTile(b.x + 1, b.y + 1);
+      const stock = () => t.eval(() => __prehistoricRuntime.mainArrays.aShort[0][7]);
+      const before = await stock();
+      await t.page.locator('.hud-item[data-code="2"]').tap();
+      t.expect.ok(await t.visible(".hud-prompt"), "immediately aiming");
+      if (process.env.SHOT) await t.page.locator(".hud-prompt:visible").screenshot({ path: `${process.env.SHOT}-aim.png` });
+      t.expect.equal(await t.eval(() => __prehistoricRuntime.game.cSInt), -3, "spear");
+      await t.page.locator(".hud-actions .cancel:visible").tap();
+      t.expect.ok(await t.visible('.hud-item[data-code="2"]'), "back at the store");
+      await t.step(10);
+      t.expect.equal(await stock(), before, "cancelled before choosing a target");
+    },
+  },
+  {
+    name: "store: a touch drag released before the next animation frame still gives the spear (BUG-086)",
+    async run(t) {
+      const s = await start(t, { stock: 300 });
+      const store = await t.eval((id) => T.building(id), s.store);
+      await t.tapTile(store.x + 1, store.y + 1);
+      const drag = await spearDrag(t);
+      await t.eval(async ({ icon, v }) => {
+        const entry = document.querySelector('.hud-item[data-code="2"]');
+        const fire = (type, x, y) => entry.dispatchEvent(new PointerEvent(type, {
+          pointerId: 7, pointerType: "touch", bubbles: true, isPrimary: true, clientX: x, clientY: y,
+        }));
+        const startDrag = () => {
+          fire("pointerdown", icon.x, icon.y);
+          fire("pointermove", icon.x, icon.y - 30);
+          fire("pointermove", v.x, v.y);
+        };
+        // Leave the marked adult and lift back over the panel before another frame.
+        startDrag();
+        await new Promise(requestAnimationFrame);
+        const ring = document.querySelector(".hud-drag-ring");
+        if (ring.hidden) throw new Error("missing drag ring");
+        fire("pointermove", icon.x, icon.y);
+        fire("pointerup", icon.x, icon.y);
+        if (!ring.hidden || __prehistoricRuntime.game.barMode !== 2) throw new Error("drag did not end");
+        for (let i = 0; i < 15; i++) {
+          S.step(1);
+          if (T.ui().barMode !== 2) throw new Error("stale spear order");
+        }
+        // Now lift on the adult without giving the ring a frame to appear.
+        startDrag();
+        fire("pointerup", v.x, v.y);
+      }, drag);
+      await t.until((id) => T.villager(id).held === 2, { arg: drag.v.id, max: 2500, what: "holding the spear after a quick drop" });
+      t.expect.ok(await t.visible(".hud-sheet"), "the store stays open");
     },
   },
   {
@@ -414,22 +516,16 @@ export default [
       const store = await t.eval((id) => T.building(id), s.store);
       await t.tapTile(store.x + 1, store.y + 1);
       t.expect.ok(await t.visible('.hud-item[data-code="2"]'), "the store's spear");
-      const item = () => t.eval(() => { const e = document.querySelector('.hud-item[data-code="2"]'); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, index: Number(e.dataset.index) }; });
+      const { icon, v } = await spearDrag(t);
       const count = (index) => t.eval((index) => __prehistoricRuntime.mainArrays.s[index], index);
-      const icon = await item();
-      await t.eval((index) => { __prehistoricRuntime.mainArrays.aShort[0][7] = 3; __prehistoricRuntime.mainArrays.s[index] = 3; S.step(2); }, icon.index);
       const before = await count(icon.index);
-      t.expect.ok(before > 0, `spears in the store (${before})`);
-      // Onto an adult somewhere in view (a finger stays over them, a frame or two for the ring).
-      const v = await t.eval((store) => { const onScreen = T.villagers().filter((v) => v.age >= 14 && !v.inside); const scr = __prehistoricScreen; const sheet = document.querySelector(".hud-sheet").getBoundingClientRect(); const v = onScreen.find((v) => { const p = scr.tileToCss(v.x, v.y); return p.y > 80 && p.y < sheet.top - 60 && p.x > 40 && p.x < innerWidth - 40; }); return v ? { id: v.id, at: scr.tileToCss(v.x, v.y), k: scr.tileToCss(1, 1).x - scr.tileToCss(0, 0).x } : null; }, store);
-      t.expect.ok(v, "a villager in view");
+      t.expect.ok(before > 0, "spears in the store");
       const m = t.page.mouse;
       await m.move(icon.x, icon.y);
       await m.down();
       await m.move(icon.x, icon.y - 30, { steps: 3 });
-      await m.move(v.at.x + v.k / 2, v.at.y + v.k / 3, { steps: 5 });
-      await t.page.waitForTimeout(60);
-      t.expect.ok(await t.eval(() => !document.querySelector(".hud-drag-ring").hidden), "the ring on them");
+      await m.move(v.x, v.y, { steps: 5 });
+      await t.page.locator(".hud-drag-ring").waitFor({ state: "visible", timeout: 2000 });
       await m.up();
       for (let i = 0; i < 12; i += 1) {
         await t.step(1);
@@ -456,9 +552,11 @@ export default [
       await m.down();
       await m.move(icon.x, icon.y - 40, { steps: 3 });
       await m.move(icon.x, 5, { steps: 4 });
-      await t.page.waitForTimeout(300);
-      t.expect.ok((await view()) < top, "the view moves up with the finger at the top");
-      await m.move(icon.x, icon.y - 40, { steps: 2 });
+      await t.page.waitForFunction((y) => __prehistoricScreen.viewTransform().y < y, top, { timeout: 2000 });
+      const bottom = await t.eval(() => document.querySelector(".hud-sheet").getBoundingClientRect().top);
+      await m.move(icon.x, bottom - 5, { steps: 2 });
+      await t.page.waitForFunction((y) => __prehistoricScreen.viewTransform().y > y, await view(), { timeout: 2000 });
+      await m.move(icon.x, icon.y);
       await m.up();
       await t.step(5);
       // None left: no drag.
@@ -515,13 +613,17 @@ export default [
         t.expect.ok(await t.eval((left) => document.querySelector('.hud-item[data-code="2"]').parentElement.scrollLeft > left, row.left), "the store's row swipes");
       }
       await t.eval(() => { document.querySelector('.hud-item[data-code="2"]').parentElement.style.width = ""; document.querySelector('.hud-item[data-code="2"]').parentElement.scrollLeft = 0; });
-      const icon = await t.eval(() => { const e = document.querySelector('.hud-item[data-code="2"]'); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, index: Number(e.dataset.index) }; });
-      await t.eval((index) => { __prehistoricRuntime.mainArrays.aShort[0][7] = 3; __prehistoricRuntime.mainArrays.s[index] = 3; S.step(2); }, icon.index);
-      const v = await t.eval(() => { const scr = __prehistoricScreen; const sheet = document.querySelector(".hud-sheet").getBoundingClientRect(); const v = T.villagers().filter((v) => v.age >= 14 && !v.inside).find((v) => { const p = scr.tileToCss(v.x, v.y); return p.y > 80 && p.y < sheet.top - 60 && p.x > 40 && p.x < innerWidth - 40; }); return { id: v.id, at: scr.tileToCss(v.x, v.y), k: scr.tileToCss(1, 1).x - scr.tileToCss(0, 0).x }; });
+      const { icon, v } = await spearDrag(t);
+      // Linger at the map's bottom edge on the way out of the store. Scrolling
+      // here would move the villager out from under the approaching finger.
+      const top = await t.eval(() => document.querySelector(".hud-sheet").getBoundingClientRect().top);
+      const before = await t.eval(() => __prehistoricScreen.viewTransform().y);
       await touchFrom(icon.x, icon.y);
-      await touchTo(icon.x, icon.y, v.at.x + v.k / 2, v.at.y + v.k / 3);
-      await t.page.waitForTimeout(60);
-      t.expect.ok(await t.eval(() => !document.querySelector(".hud-drag-ring").hidden), "touch: the ring on the villager");
+      await touchTo(icon.x, icon.y, icon.x, top - 8);
+      await t.eval(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      t.expect.equal(await t.eval(() => __prehistoricScreen.viewTransform().y), before, "leaving the store does not scroll down");
+      await touchTo(icon.x, top - 8, v.x, v.y);
+      await t.page.locator(".hud-drag-ring").waitFor({ state: "visible", timeout: 2000 });
       await lift();
       await t.until((id) => T.villager(id).held === 2, { arg: v.id, max: 2500, what: "holding the spear" });
     },
@@ -776,6 +878,132 @@ export default [
     },
   },
   {
+    name: "placing: a card or horn order previews the exact choice within the click, without stepping the game",
+    async run(t) {
+      await start(t, { stock: 100 });
+      const delays = {};
+      for (const choice of ["hut", "last", "orders.formUp", "orders.callToArms"]) {
+        const build = choice === "hut" || choice === "last";
+        await t.tap(build ? ".hud-build-button" : ".hud-cmd", 4);
+        const result = await t.eval((choice) => {
+          const rt = __prehistoricRuntime;
+          const card = choice === "last" ? [...document.querySelectorAll(".hud-card")].at(-1)
+            : choice === "hut" ? document.querySelector('.hud-card[data-kind="2"]') : null;
+          const option = card ?? document.querySelector(`.hud-cmd-item[data-ui-label="${choice}"]`);
+          const centre = __prehistoricScreen.centreTile();
+          option.click();
+          let ticks = 0;
+          while (document.querySelector(".hud-ghost").hidden && ticks < 40) { S.step(1); ticks++; }
+          const p = rt.touchMap.preview;
+          return { ticks, centre, tile: p && [p.x, p.y], src: document.querySelector(".hud-ghost img").src, kind: card?.dataset.kind };
+        }, choice);
+        delays[choice] = result.ticks;
+        const art = build ? `buildings/${result.kind}-1` : choice === "orders.formUp" ? "ui/cmd-rally" : "ui/cmd-arms";
+        t.expect.ok(result.src.endsWith(`${art}.webp`), choice + " " + result.src);
+        t.expect.deepEqual(result.tile, result.centre, choice);
+        await t.step(6);
+        await t.tap(".hud-fab", 20);
+        if (build) await t.tap(".hud-sheet-close", 20);
+      }
+      t.expect.ok(Object.values(delays).every((n) => n === 0), JSON.stringify(delays));
+    },
+  },
+  {
+    name: "placing: edge scroll keeps the grabbed tile under the finger for buildings and both flags, stops on lift or cancel",
+    async run(t) {
+      await t.page.setViewportSize({ width: 390, height: 480 });
+      if (process.env.SHOT) await t.page.addStyleTag({ content: "pre[aria-label]{display:none!important}" });
+      await t.eval(() => { S.reveal = true; });
+      await start(t, { stock: 100 });
+      const cdp = await t.page.context().newCDPSession(t.page);
+      const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x == null ? [] : [{ x, y, id: 1 }] });
+      const state = () => t.eval(() => {
+        const sc = __prehistoricScreen, rt = __prehistoricRuntime;
+        return { origin: sc.tileToCss(0, 0), tile: rt.touchMap.preview, mode: rt.game.barMode };
+      });
+      // A held finger sends no further moves. The view must keep moving on display frames alone.
+      const waitFrames = () => t.eval(async () => {
+        for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame);
+      });
+      for (const [kind, x, y, direction, end] of [
+        ["hut", 385, 240, 1, "touchEnd"],
+        ["orders.formUp", 5, 240, -1, "touchCancel"],
+        ["orders.callToArms", 195, 5, -1, "touchEnd"],
+        ["orders.formUp", 385, 240, 1, "touchEnd"],
+        ["orders.callToArms", 325, 475, 1, "touchEnd"],
+      ]) {
+        await t.eval(() => { const g = __prehistoricRuntime.game; S.look(g.mapWidth >> 1, g.mapHeight >> 1); S.step(20); g.cameraBFlag = false; });
+        if (kind === "hut") {
+          await t.tap(".hud-build-button", 30);
+          await t.tap('.hud-card[data-kind="2"]', 30);
+        } else {
+          await t.tap(".hud-cmd", 2);
+          await t.tap(`.hud-cmd-item[data-ui-label="${kind}"]`, 25);
+        }
+        const press = await t.eval(() => {
+          const rt = __prehistoricRuntime, sc = __prehistoricScreen;
+          const { column, row } = rt.touchMap.footprint();
+          const a = sc.tileToCss(column, row), b = sc.tileToCss(column + 1, row + 1);
+          return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, dx: column - rt.touchMap.preview.x, dy: row - rt.touchMap.preview.y };
+        });
+        await touch("touchStart", press.x, press.y);
+        await touch("touchMove", x, y);
+        const axis = y === 240 ? "x" : "y";
+        const before = await state();
+        await t.page.waitForFunction(({ axis, direction, tile }) =>
+          (__prehistoricRuntime.touchMap.preview[axis] - tile[axis]) * direction >= 1,
+          { axis, direction, tile: before.tile }, { timeout: 3000 });
+        await t.step(3);
+        const held = await state();
+        t.expect.ok((before.origin[axis] - held.origin[axis]) * direction > 0, kind);
+        const hit = await t.eval(({ x, y, dx, dy }) => {
+          const sc = __prehistoricScreen, rt = __prehistoricRuntime;
+          const p = rt.touchMap.preview;
+          const a = sc.tileToCss(p.x + dx, p.y + dy), b = sc.tileToCss(p.x + dx + 1, p.y + dy + 1);
+          // Under the HUD the flag stays on the nearest visible row.
+          const cancel = document.querySelector(".hud-fab").getBoundingClientRect();
+          const top = document.querySelector(".hud-bar").getBoundingClientRect().bottom;
+          const fits = y < top ? a.y >= top && a.y - top < 2 * (b.y - a.y)
+            : y > cancel.top && x > cancel.left ? b.y <= cancel.top && cancel.top - b.y < 2 * (b.y - a.y)
+            : y >= a.y && y < b.y;
+          return x >= a.x && x < b.x && fits && rt.game.cRFlag === rt.touchMap.validate();
+        }, { ...press, x, y });
+        t.expect.ok(hit, `${kind}: grabbed tile stays under the finger`);
+        await touch(end);
+        const stopped = await state();
+        await waitFrames();
+        t.expect.deepEqual(await state(), stopped, `${kind}: stopped after ${end}`);
+        t.expect.equal(stopped.mode, 3, "still waiting for confirmation");
+        await t.step(2);
+        if (process.env.SHOT) {
+          await t.eval(() => Promise.all([".hud-ghost img", ".hud-place img"].map((s) => document.querySelector(s).decode())));
+          await t.page.screenshot({ path: `${process.env.SHOT}-${kind}-${x}-${y}.png` });
+        }
+        const tick = await t.eval(() => {
+          const el = document.querySelector(".hud-place");
+          const r = el.getBoundingClientRect(), pic = document.querySelector(".hud-ghost img").getBoundingClientRect();
+          const cancel = document.querySelector(".hud-fab").getBoundingClientRect();
+          const apart = (b) => r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom;
+          return {
+            visible: r.top >= __prehistoricScreen.hudLayout().barBottom && r.bottom <= innerHeight,
+            hit: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)),
+            clear: apart(cancel) && (__prehistoricRuntime.game.cSInt !== 100 || (apart(pic) && pic.top >= 44 && pic.bottom <= cancel.top)),
+          };
+        });
+        t.expect.deepEqual(tick, { visible: true, hit: true, clear: true }, kind + JSON.stringify(tick));
+        if (y === 240) {
+          const still = await state();
+          await touch("touchStart", x, y);
+          await waitFrames();
+          await touch("touchEnd");
+          t.expect.deepEqual(await state(), still, `${kind}: pressing again at the edge must not scroll or confirm`);
+        }
+        await t.tap(".hud-fab", 20);
+        if (kind === "hut") await t.tap(".hud-sheet-close", 20);
+      }
+    },
+  },
+  {
     name: "placing: the ghost is red where the hut cannot go, the tick places it where it can",
     async run(t) {
       const s = await start(t, { stock: 100 });
@@ -949,6 +1177,71 @@ export default [
     },
   },
   {
+    name: "armoury: fast taps on different weapons update each count immediately and stay within 0..9 (BUG-091)",
+    async run(t) {
+      const { hut } = await start(t);
+      const b = await t.eval(([x, y]) => T.building(S.buildingNear(0, x - 3, y + 3)), [hut.x, hut.y]);
+      await t.tapTile(b.x + 1, b.y + 1);
+      const result = await t.eval(() => {
+        const entry = (code) => document.querySelector(`.hud-item[data-code="${code}"]`);
+        const count = (code) => Number(entry(code).querySelector(".n").dataset.text);
+        const counts = () => [count(0), count(2)];
+        entry(0).click();
+        entry(2).click();
+        entry(2).click();
+        const immediate = counts();
+        S.step(25);
+        const later = counts();
+        entry(2).querySelector(".fewer").click();
+        for (let i = 0; i < 12; i++) entry(0).click();
+        const capped = counts();
+        entry(2).querySelector(".fewer").click();
+        const zero = counts();
+        const hidden = !entry(2).querySelector(".fewer").getClientRects().length;
+        S.step(20);
+        return { immediate, later, capped, zero, hidden, final: counts() };
+      });
+      t.expect.deepEqual(result, { immediate: [1, 2], later: [1, 2], capped: [9, 1], zero: [9, 0], hidden: true, final: [9, 0] });
+      if (process.env.SHOT) await t.page.locator(".hud-sheet").screenshot({ path: `${process.env.SHOT}-armoury.png` });
+    },
+  },
+  {
+    name: "armoury: a second building keeps its own orders across closing and reopening (BUG-092)",
+    async run(t) {
+      const { hut, id } = await start(t);
+      await t.eval(() => S.stock(300, 0));
+      const [first, second] = await t.eval(([x, y]) => [
+        T.building(S.buildingNear(0, x - 3, y + 3)), T.building(S.buildingNear(0, x + 4, y + 3)),
+      ], [hut.x, hut.y]);
+      const open = async (b) => {
+        await t.tapTile(b.x + 1, b.y + 1);
+        t.expect.equal(await t.eval(() => __prehistoricRuntime.game.qCounter), b.id);
+        return t.eval(() => Number(document.querySelector('.hud-item[data-code="0"] .n').dataset.text));
+      };
+      t.expect.equal(await open(second), 0);
+      // Switch weapons and close before the first game tick.
+      await t.eval(() => {
+        for (const code of [0, 2, 2]) document.querySelector(`.hud-item[data-code="${code}"]`).click();
+      });
+      await t.tap(".hud-sheet-close", 5);
+      t.expect.equal(await open(first), 0, "the first armoury received no order");
+      await t.tap(".hud-sheet-close", 5);
+      t.expect.equal(await open(second), 1, "the second armoury kept its order");
+      t.expect.equal(await t.eval(() => document.querySelector('.hud-item[data-code="2"] .n').dataset.text), "2");
+      await t.tap(".hud-sheet-close", 5);
+      await t.eval(([id, x, y]) => S.order(id, x, y), [id, second.x, second.y]);
+      await t.until(() => {
+        const stock = __prehistoricRuntime.mainArrays.aShort[0];
+        return stock[5] >= 1 && stock[7] >= 2;
+      }, { max: 24000, chunk: 200, what: "one club and two spears from the second armoury" });
+      await t.step(3000);
+      t.expect.deepEqual(await t.eval(() => {
+        const stock = __prehistoricRuntime.mainArrays.aShort[0];
+        return [stock[5], stock[7]];
+      }), [1, 2], "exactly the mixed order delivered");
+    },
+  },
+  {
     name: "armoury: a tap on a weapon makes one more, its − one fewer; the armourer makes that many (BUG-037, BUG-058)",
     async run(t) {
       const s = await start(t);
@@ -973,18 +1266,111 @@ export default [
       t.expect.equal(await t.eval(() => __prehistoricRuntime.mainArrays.aShort[0][5]), 2, "exactly two made");
     },
   },
+  ...["outdoors", "kitchen", "roster"].map((source) => ({
+    name: `portrait timing: inspect, back and select by villager ID (${source})`,
+    async run(t) {
+      const { hut, id } = await start(t, { stock: 300 });
+      const inside = source !== "outdoors";
+      let kitchen;
+      if (inside) {
+        kitchen = await t.eval(([id, x, y]) => {
+          const b = T.building(S.buildingNear(4, x + 6, y + 1));
+          S.order(id, b.x + 1, b.y + 1);
+          return b;
+        }, [id, hut.x, hut.y]);
+        await t.until((id) => T.villager(id).inside, { arg: id, max: 2000, chunk: 5, what: "cook inside" });
+      }
+      if (source === "kitchen") await t.tapTile(kitchen.x + 1, kitchen.y + 1);
+      else {
+        await t.tap(".hud-cmd", 2);
+        await t.tap('.hud-cmd-item[data-ui-label="orders.villagers"]', 3);
+      }
+      const portrait = t.page.locator(`.hud-item[data-code="-${id}"]`);
+      const check = t.page.locator(".hud-sheet-tick");
+      const name = await t.eval((id) => __prehistoricRuntime.unitNames[id], id);
+      await portrait.tap();
+      t.expect.ok(await t.visible(".hud-villager") && await check.isVisible(), "details and confirmation within the tap");
+      t.expect.equal((await t.page.locator(".hud-name").textContent()).toLowerCase(), name.toLowerCase());
+      if (process.env.SHOT) await t.page.locator(".hud-sheet").screenshot({ path: `${process.env.SHOT}-${source}.png` });
+      await t.page.locator(".hud-sheet-close").tap();
+      t.expect.ok(await portrait.isVisible(), "back to the same roster without stepping");
+      t.expect.ok(!(await check.isVisible()), "no implicit selection after Back");
+      t.expect.equal(await t.eval((id) => T.villager(id).inside, id), inside, "viewing leaves the job alone");
+      await portrait.tap();
+      await check.tap();
+      const result = await t.eval((id) => {
+        const rt = __prehistoricRuntime, g = rt.game;
+        const dispatched = g.barMode !== 2 && (!T.villager(id).inside || rt.denseState[6161 + id] > 1);
+        let waited = 0;
+        while (T.villager(id).inside && waited < 40) { S.step(1); waited++; }
+        return { dispatched, inside: T.villager(id).inside, mode: g.barMode, selected: g.selectedId };
+      }, id);
+      t.expect.deepEqual(result, { dispatched: true, inside: false, mode: 1, selected: id }, "selected on the first outdoor frame");
+      // BUG-014: the panel can look selected without actually accepting orders.
+      const [x, y] = await t.eval((id) => { const v = T.villager(id); return T.freeSpot(v.x, v.y, 1); }, id);
+      await t.tapTile(x, y, 0);
+      t.expect.deepEqual(await t.eval((id) => { const v = T.villager(id); return [v.targetX, v.targetY]; }, id), [x, y], "accepts a move order");
+    },
+  })),
   {
-    name: "villager list: the command button's villagers show a row of heads, a head their panel, ✓ selects them",
+    name: "villager list: switching portraits and backing out never confirms a default or stale choice (BUG-093)",
     async run(t) {
       await start(t);
-      await t.tap(".hud-cmd", 2);
-      await t.tap('.hud-cmd-item[data-ui-label="orders.villagers"]', 30);
-      const heads = await t.eval(() => document.querySelectorAll(".hud-sheet-row button.hud-item").length);
-      t.expect.ok(heads > 1, `a row of heads (${heads})`);
-      await t.tap(".hud-sheet-row button.hud-item:nth-child(2)", 5);
-      t.expect.ok(await t.visible(".hud-villager"), "their panel");
-      await t.tap(".hud-sheet-tick", 30);
-      t.expect.ok(await t.eval(() => window.__prehistoricRuntime.game.selectedId > 0 && window.__prehistoricRuntime.game.barMode === 1), "selected on the map");
+      const state = await t.eval(() => {
+        const get = (selector) => document.querySelector(selector);
+        const open = () => {
+          get(".hud-cmd").click();
+          get('.hud-cmd-item[data-ui-label="orders.villagers"]').click();
+        };
+        open();
+        const heads = [...document.querySelectorAll(".hud-sheet-row:not(.hud-group) .hud-item")]
+          .filter((entry) => !T.villager(-Number(entry.dataset.code)).inside);
+        const tick = get(".hud-sheet-tick");
+        const close = get(".hud-sheet-close");
+        heads[0].click();
+        close.click();
+        tick.click(); // A late event after returning must not select the first person.
+        const returned = tick.hidden && T.ui().barMode === 2;
+        close.click();
+        const closed = T.ui().barMode === 0;
+        open();
+        const wanted = -Number(heads[1].dataset.code);
+        get(`.hud-item[data-code="-${wanted}"]`).click();
+        tick.click();
+        tick.click();
+        const now = T.ui().selected;
+        S.step(10);
+        return { returned, closed, wanted, now, later: T.ui().selected, mode: T.ui().barMode };
+      });
+      t.expect.ok(state.returned && state.closed, JSON.stringify(state));
+      t.expect.deepEqual([state.now, state.later, state.mode], [state.wanted, state.wanted, 1]);
+    },
+  },
+  {
+    name: "portrait timing: selecting another villager while a cook exits keeps the newer selection",
+    async run(t) {
+      const { hut, id } = await start(t, { stock: 300 });
+      const kitchen = await t.eval(([id, x, y]) => {
+        const b = T.building(S.buildingNear(4, x + 6, y + 1));
+        S.order(id, b.x + 1, b.y + 1);
+        return b;
+      }, [id, hut.x, hut.y]);
+      await t.until((id) => T.villager(id).inside, { arg: id, max: 2000, chunk: 5, what: "cook inside" });
+      await t.tapTile(kitchen.x + 1, kitchen.y + 1);
+      const other = await t.eval((id) => {
+        const get = (selector) => document.querySelector(selector);
+        get(`.hud-item[data-code="-${id}"]`).click();
+        get(".hud-sheet-tick").click();
+        if (!T.villager(id).inside || T.ui().barMode !== 0) throw new Error("expected a pending exit");
+        get(".hud-cmd").click();
+        get('.hud-cmd-item[data-ui-label="orders.villagers"]').click();
+        const v = T.villagers().find((v) => v.id !== id && !v.inside && v.age >= 12);
+        get(`.hud-item[data-code="-${v.id}"]`).click();
+        get(".hud-sheet-tick").click();
+        return v.id;
+      }, id);
+      await t.step(45);
+      t.expect.deepEqual(await t.eval((id) => [T.villager(id).inside, T.ui().barMode, T.ui().selected], id), [false, 1, other]);
     },
   },
   {
@@ -1017,19 +1403,19 @@ export default [
     },
   },
   {
-    name: "help: the game menu's help opens a card, ▼ turns its pages, ✕ / Esc / back return to the menu (BUG-035, BUG-036)",
+    name: "help: the game menu's help opens a card, arrows turn its pages, ✕ / Esc / back return to the menu (BUG-035, BUG-036)",
     async run(t) {
       await t.eval(() => { S.enter(11); S.step(10); });
       const state = () => t.eval(() => ({
         open: !!document.querySelector("dialog.card.help")?.open,
-        title: document.querySelector("dialog.card.help .help-title")?.textContent ?? "",
+        title: document.querySelector("dialog.card.help h2")?.textContent ?? "",
         menu: !document.querySelector(".hud-menu")?.hidden,
         screen: __prehistoricRuntime.game.screen,
       }));
       const openHelp = async () => {
         if (!(await state()).menu) await t.tap(".hud-menu-button");
         await t.tap('.hud-menu-item[data-ui-label="menu.help"]');
-        await t.until(() => document.querySelector("dialog.card.help .help-title")?.textContent !== "", { max: 100, chunk: 2, what: "the help's title" });
+        await t.page.waitForSelector("dialog.help[open] select:enabled");
         // Still open a moment later: nothing left over from the last close may close it (BUG-036).
         await t.page.waitForTimeout(300);
         const s = await state();
@@ -1044,7 +1430,7 @@ export default [
       await openHelp();
       const first = (await state()).title;
       await t.tap("dialog.card.help .help-next", 2);
-      t.expect.notEqual((await state()).title, first, "▼: the next section");
+      t.expect.notEqual((await state()).title, first, "next topic");
       // ✕ tapped where it is on screen (a real pointer, as a finger).
       const box = await t.eval(() => { const r = document.querySelector("dialog.card.help .corner.no").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
       await t.page.mouse.click(box.x, box.y);
@@ -1057,6 +1443,54 @@ export default [
       await t.eval(() => history.back());
       await t.page.waitForTimeout(200);
       await backAtMenu("back");
+    },
+  },
+  {
+    name: "help: all topics fit both phone widths, with a chapter picker and previous/next in both languages",
+    async run(t) {
+      await t.eval(() => { S.enter(11); S.step(10); });
+      await t.tap(".hud-menu-button");
+      if (process.env.SHOT) await t.page.addStyleTag({ content: "pre[aria-label]{display:none!important}" });
+      for (const [language, locale, first] of [[0, "en", "Explore the map"], [5, "zh-CN", "查看地图"]]) {
+        await t.eval((id) => { __prehistoricRuntime.selectLanguage(id); S.step(3); }, language);
+        await t.tap('.hud-menu-item[data-ui-label="menu.help"]');
+        const card = t.page.locator("dialog.help[open]");
+        const picker = card.locator("select:enabled");
+        await picker.waitFor();
+        t.expect.equal(await card.locator("h2").textContent(), first);
+        t.expect.equal(await picker.locator("optgroup").count(), 4);
+        t.expect.equal(await picker.locator("option").count(), 22);
+        await card.locator(".help-prev").tap();
+        t.expect.equal(await card.locator(".help-count").textContent(), "22 / 22");
+        await card.locator(".help-next").tap();
+        t.expect.equal(await card.locator("h2").textContent(), first);
+        await picker.selectOption({ index: 10 });
+        t.expect.equal(await card.locator(".help-count").textContent(), "11 / 22");
+        await picker.selectOption({ index: 0 });
+        for (const [width, height] of [[320, 568], [390, 844]]) {
+          await t.page.setViewportSize({ width, height });
+          const errors = await card.evaluate(async (dialog) => {
+            const get = (selector) => dialog.querySelector(selector);
+            const content = get(".help-content");
+            const select = get("select");
+            const errors = [];
+            for (const option of select.options) {
+              await get(".help-icon").decode();
+              if (get("h2").textContent !== option.text || get(".help-title").textContent !== option.parentElement.label ||
+                  !get(".help-page").textContent.trim()) errors.push(option.text);
+              if (content.scrollWidth > content.clientWidth || content.scrollHeight > content.clientHeight + 1)
+                errors.push([option.text, content.scrollWidth, content.scrollHeight, content.clientWidth, content.clientHeight]);
+              get(".help-next").click();
+            }
+            const r = dialog.getBoundingClientRect();
+            if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) errors.push("outside viewport");
+            return errors;
+          });
+          t.expect.deepEqual(errors, [], `${locale} at ${width}: ${JSON.stringify(errors)}`);
+          if (process.env.SHOT) await t.page.screenshot({ path: `${process.env.SHOT}-${locale}-${width}.png` });
+        }
+        await card.locator(".corner.no").tap();
+      }
     },
   },
   {

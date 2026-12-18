@@ -59,7 +59,7 @@
     look(x, y) {
       g.cameraColumn = Math.max(0, Math.min(g.mapWidth - g.viewColumns, x - (g.viewColumns >> 1)));
       g.cameraRow = Math.max(0, Math.min(g.mapHeight - g.viewRows - 1, y - (g.viewRows >> 1)));
-      if (rt.touchMap && g.barMode === 3) rt.touchMap.preview = { x, y };
+      if (rt.touchMap?.placing) rt.touchMap.preview = { x, y };
       aim = { x, y };
       if (!rt.touchMap) {
         g.cursorColumn = x - g.cameraColumn;

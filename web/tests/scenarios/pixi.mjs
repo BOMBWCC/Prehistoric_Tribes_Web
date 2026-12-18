@@ -1,6 +1,26 @@
 // The WebGL map (render/PixiMap.ts, modernization step 3): what it draws follows the game. (Until it
 // replaced the old drawing, 2026-10-28, it was compared with it tile by tile: they matched.)
 
+// Load the renderer before entering the map. Advancing the simulation to wait
+// for artwork gives every machine a different starting frame.
+async function startMap11(t) {
+  await t.page.waitForFunction(() => __prehistoricPixiMap.ready);
+  await t.eval(() => { S.reveal = true; S.enter(11); S.step(3); });
+  t.expect.ok(await t.eval(() => __prehistoricPixiMap.chunks.length > 0), "map 11 ground ready");
+}
+
+// Wait for Pixi to compose the new view before sampling terrain. The colour
+// itself is checked just once, including black pixels.
+async function waitForMapFrame(t) {
+  await t.page.waitForFunction(() => {
+    const map = __prehistoricPixiMap, screen = __prehistoricScreen;
+    const canvas = map.app.canvas;
+    return !screen.frozen && !canvas.hidden && !map.app.renderer.gl.isContextLost()
+      && canvas.width === screen.element.width && canvas.height === screen.element.height;
+  });
+  await t.eval(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
+
 /** The map's pixels at tile (x, y)'s middle (mean colour of a small square) and its visibility. */
 async function tiles(t, list) {
   await t.page.waitForTimeout(150); // the people's slide between two steps is over
@@ -178,34 +198,43 @@ export default [
   {
     name: "WebGL map: a villager walks into a building and out of it on screen, no jump (BUG-069)",
     async run(t) {
-      await t.eval(() => { S.reveal = true; S.enter(11); S.step(3); S.stock(300); });
-      await t.until(() => window.__prehistoricPixiMap.chunks?.length > 0, { max: 400, chunk: 10, what: "the WebGL map" });
+      await startMap11(t);
       const job = await t.eval(() => {
         const hut = T.buildings().find((b) => b.kind === 3);
         const kitchen = S.buildingNear(4, hut.x + 6, hut.y + 1);
         const b = T.building(kitchen);
         const chief = T.ui().chief;
         const id = T.villagers().filter((v) => v.age >= 14 && !v.inside && v.id !== chief).sort((p, q) => Math.abs(p.x - b.x) + Math.abs(p.y - b.y) - Math.abs(q.x - b.x) - Math.abs(q.y - b.y))[0].id;
-        S.order(id, b.x + 1, b.y + 1);
+        S.stock(300);
+        if (!S.order(id, b.x + 1, b.y + 1)) throw new Error("kitchen order failed");
         S.look(b.x + 1, b.y + 1);
         return { id, kitchen };
       });
-      // At the real pace: the walks are on the page's clock.
-      const follow = async (frames) => {
-        const samples = [];
-        for (let i = 0; i < frames; i += 1) {
-          await t.page.waitForTimeout(40);
-          samples.push(await t.eval((id) => {
-            S.step(1);
-            const map = window.__prehistoricPixiMap;
-            map.render();
-            const m = map.movers.get(`u${id}`);
-            return { x: m ? m.sprite.x - (m.picture?.x ?? 0) : null, y: m ? m.sprite.y - (m.picture?.y ?? 0) : null, walk: !!m?.walk, drawn: !!m?.picture, picture: m?.sprite.texture.uid, slot: __prehistoricRuntime.denseState[4646 + id] };
-          }, job.id));
-          if (process.env.SHOT && samples.at(-1).walk && samples.filter((s) => s.walk).length === 12) await t.page.screenshot({ path: process.env.SHOT });
-        }
-        return samples;
-      };
+      // The cook leaves the kitchen on their own. Track the actual slot
+      // transitions so a quick exit can't fall into the entrance samples.
+      const samples = [];
+      let entry = -1, exit = -1;
+      for (let i = 0; i < 200; i++) {
+        await t.page.waitForTimeout(40);
+        const frame = await t.eval(({ id, kitchen }) => {
+          S.step(1);
+          const map = window.__prehistoricPixiMap;
+          map.render();
+          const m = map.movers.get(`u${id}`), e = __prehistoricRuntime.denseState;
+          return {
+            x: m ? m.sprite.x - (m.picture?.x ?? 0) : null,
+            y: m ? m.sprite.y - (m.picture?.y ?? 0) : null,
+            walk: !!m?.walk, drawn: !!m?.picture, picture: m?.sprite.texture.uid,
+            inside: e[4646 + id] >= 0 && e[4444 + id] === kitchen,
+          };
+        }, job);
+        samples.push(frame);
+        if (entry < 0 && frame.inside) entry = i;
+        if (entry >= 0 && !frame.inside && exit < 0) exit = i;
+        if (process.env.SHOT && frame.walk && samples.filter((s) => s.walk).length === 12) await t.page.screenshot({ path: process.env.SHOT });
+        if (exit >= 0 && !frame.walk && i > exit) break;
+      }
+      t.expect.ok(entry > 0 && exit > entry, `entered and left kitchen (entry ${entry}, exit ${exit})`);
       const check = (samples, what) => {
         t.expect.ok(samples.some((s) => s.walk && s.drawn), `${what}: a walk on screen, drawn`);
         const walking = new Set(samples.filter((s) => s.walk).map((s) => s.picture));
@@ -217,9 +246,8 @@ export default [
         }
         t.expect.ok(most <= 22, `${what}: no jump between frames (the most: ${Math.round(most)} px)`);
       };
-      check(await follow(120), "in");
-      await t.eval(([id, x, y]) => { const b = T.building(x); for (let d = 6; d < 14; d += 1) if (T.cell(b.x + d, b.y + 6) === 0) { S.order(id, b.x + d, b.y + 6); return; } }, [job.id, job.kitchen]);
-      check(await follow(80), "out");
+      check(samples.slice(entry - 1, exit), "in");
+      check(samples.slice(exit - 1), "out");
     },
   },
   {
@@ -527,15 +555,14 @@ export default [
   {
     name: "WebGL map: a map object without ground of its own (the bones) stands on its neighbour's ground (BUG-033)",
     async run(t) {
-      await t.eval(() => { S.reveal = true; S.enter(11); S.step(3); });
-      await t.until(() => window.__prehistoricPixiMap.chunks?.length > 0, { max: 400, chunk: 10, what: "the WebGL map" });
+      await startMap11(t);
       const bones = await t.eval(() => {
         const rt = __prehistoricRuntime;
         for (let r = 1; r < rt.game.mapHeight - 1; r += 1) for (let c = 1; c < rt.game.mapWidth - 1; c += 1) if ((rt.gridB[r][c] & 255) === 178) { S.look(c, r); S.step(10); return [c, r]; }
         return null;
       });
       t.expect.ok(bones, "bones on map 11");
-      await t.page.waitForTimeout(500);
+      await waitForMapFrame(t);
       // The tile's top-left corner (the bones lie in its middle): ground, not the black under the map.
       const dark = await t.eval(([c, r]) => {
         const screen = window.__prehistoricScreen;
@@ -613,12 +640,11 @@ export default [
   {
     name: "WebGL map: a fishing spot beside a shore tile stands on water, no patch of grass (BUG-084)",
     async run(t) {
-      await t.eval(() => { S.reveal = true; S.enter(11); S.step(3); });
-      await t.until(() => window.__prehistoricPixiMap.chunks?.length > 0, { max: 400, chunk: 10, what: "the WebGL map" });
+      await startMap11(t);
       // PLOT OF LAND's fish at (62, 27): its left neighbour (tile 38) is half grass.
       t.expect.deepEqual(await t.eval(() => [__prehistoricRuntime.gridB[27][62] & 0xff, __prehistoricRuntime.gridB[27][61] & 0xff]), [179, 38], "a fish beside a shore tile");
       await t.eval(() => { S.look(62, 27); S.step(20); __prehistoricRuntime.game.cameraBFlag = false; });
-      await t.page.waitForTimeout(900);
+      await waitForMapFrame(t);
       const box = await t.eval(() => { const s = __prehistoricScreen; const b = s.element.getBoundingClientRect(); const p = s.tileToCss(62, 27), q = s.tileToCss(63, 28); return { x: b.left + p.x, y: b.top + p.y, width: q.x - p.x, height: q.y - p.y }; });
       const png = (await t.page.screenshot({ clip: box })).toString("base64");
       const corners = await t.eval(async (png) => {

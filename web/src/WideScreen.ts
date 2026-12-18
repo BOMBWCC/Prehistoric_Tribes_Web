@@ -396,6 +396,15 @@ export class WideScreen {
     };
   }
 
+  /** Vertical room for the placement preview and its tick, in canvas CSS pixels.
+   *  Matches .hud-bar (44px) and .hud-fab (72px, right 16px, bottom 4px). */
+  placementBounds(right: number): { top: number; bottom: number } {
+    const layout = this.hudLayout();
+    const top = Math.max(layout?.barBottom ?? 0, (layout?.barTop ?? 0) + 44);
+    const overCancel = right > this.element.clientWidth - 92;
+    return { top, bottom: this.element.clientHeight - this.safe.bottom - (overCancel ? 76 : 0) };
+  }
+
   /**
    * Menus, story and every screen off the map (user, 2026-10-17): the 240 x 320 frame as wide as
    * the screen, standing on its bottom edge (above the home indicator); above it the colour of

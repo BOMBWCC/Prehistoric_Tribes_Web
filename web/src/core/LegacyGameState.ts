@@ -1191,19 +1191,7 @@ export class LegacyGameState {
    */
   frameLayoutAq = 2;
 
-  /**
-   * f.au:B (#224) -- the lowercase `f.ae()`/`f.af()` cluster's own scratch
-   * "current tile row" index (a second, unrelated command-dispatch family
-   * from the UPPERCASE `f.aE()`/`f.aF()` already ported as `stepLegacyAe`/
-   * `stepLegacyAf` -- case-sensitive collision, confirmed via direct
-   * bytecode read). The cluster's other 13 fields turned out to already be
-   * canonical, actively-wired fields elsewhere in this file (`inputUp`/
-   * `Down`/`Left`/`Right`, `iFlag`, `inputV`, `E`, `wFlag`, `iByte`,
-   * `tFlag`, `nInt`, `zlYInt`, `gameplaySFlag`, `staticL`/`staticM`) -- see
-   * `LegacyZI.ts`'s docblock and `docs/unknowns.md`'s 2026-08-22 entry for
-   * the full site-by-site proof. This one is genuinely new, not
-   * cross-referenced by any other already-ported method.
-   */
+  /** f.au:B (#224): the current armoury's row in aByte3[0], found by aa() and edited by ae(). */
   zScratchAuByte = 0;
   /**
    * f.V:Z (#109), UPPERCASE -- reset by both `ae()` and `ah()`

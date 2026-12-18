@@ -59,7 +59,7 @@ export default [
       const hut = await t.eval(([x, y]) => S.buildingNear(2, x + 1, y + 1), [c.hut.x, c.hut.y]);
       const b = await t.eval((id) => T.building(id), hut);
       await t.tapTile(b.x, b.y);
-      await t.tap('.hud-item[data-code="16"]');
+      await t.page.locator('.hud-item[data-code="16"]').tap();
       t.expect.equal(await t.eval((id) => T.building(id).work, hut), 1, "upgrade ordered");
       if (await t.visible(".hud-sheet-close")) await t.tap(".hud-sheet-close");
       await select(t, c.worker);
@@ -76,9 +76,16 @@ export default [
       const hut = await t.eval(([x, y]) => S.buildingNear(2, x + 1, y + 1), [c.hut.x, c.hut.y]);
       const b = await t.eval((id) => T.building(id), hut);
       await t.tapTile(b.x, b.y);
-      await t.tap('.hud-item[data-code="17"]');
-      t.expect.ok(await t.visible(".hud-sheet-confirm"), "asks first");
-      await t.tap(".hud-sheet-tick");
+      const demolish = t.page.locator('.hud-item[data-code="17"]');
+      await demolish.tap();
+      t.expect.ok(await t.visible(".hud-sheet-confirm"), "asks first, within the tap");
+      await t.page.locator(".hud-sheet-close").tap();
+      t.expect.ok(!(await t.visible(".hud-sheet-confirm")), "back to the building immediately");
+      await t.step(8);
+      t.expect.equal(await t.eval((id) => T.building(id)?.hp, hut), b.hp, "cancel left the hut intact");
+      await demolish.tap();
+      t.expect.ok(await t.visible(".hud-sheet-confirm"), "still asks on a second attempt");
+      await t.page.locator(".hud-sheet-tick").tap();
       // Hit points -1 at once, then the dust; its cells are freed when the dust is gone.
       await t.until((id) => T.building(id) === null || T.building(id).hp <= 0, { arg: hut, max: 100, what: "the hut demolished" });
       await t.until(([x, y]) => T.cell(x, y) === 0, { arg: [b.x, b.y], max: 600, what: "its cells free" });
