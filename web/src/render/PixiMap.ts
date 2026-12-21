@@ -161,14 +161,24 @@ export class PixiMap {
     this.step += 1;
     const view = this.screen.viewTransform();
     this.pictureScale = Math.min(hdArt.scale(), Math.max(1, Math.ceil(view.cssPerGame * (window.devicePixelRatio || 1))));
-    const scene = sceneIn(rt, this.viewWindow(3), this.screen.touchPlay);
-    this.setSwaying(scene.swaying);
-    this.drawMovers(scene.people);
-    this.effectsNow = scene.effects;
-    this.placeEffects(scene.effects);
+    this.drawScene(true);
     this.drawFog();
     this.drawHints();
     this.drawBox();
+  }
+
+  /** Dismissing a panel changes rings, health bars and building corners between game steps. */
+  refreshSelection(): void {
+    if (!this.ready || !this.screen.onMap || this.map !== this.runtime.activeMap) return;
+    this.drawScene(false);
+  }
+
+  private drawScene(advance: boolean): void {
+    const scene = sceneIn(this.runtime, this.viewWindow(3), this.screen.touchPlay);
+    if (advance) this.setSwaying(scene.swaying);
+    this.drawMovers(scene.people, advance);
+    this.effectsNow = scene.effects;
+    this.placeEffects(scene.effects);
   }
 
   /** Each display frame: the camera, the chunks in view, then the picture. */
@@ -432,7 +442,7 @@ export class PixiMap {
   /** peopleInside() a step ago: who comes out of a building. */
   private insideBefore = new Map<number, Point>();
 
-  private drawMovers(people: Person[]): void {
+  private drawMovers(people: Person[], advance: boolean): void {
     const now = performance.now();
     const inside = this.peopleInside();
     const seen = new Set(people.map((p) => p.key));
@@ -475,7 +485,7 @@ export class PixiMap {
         mover.walk.to = person.at;
         if (now - mover.walk.start >= mover.walk.ms) mover.walk = undefined;
       }
-      mover.from = mover.to;
+      if (advance) mover.from = mover.to;
       mover.to = person.at;
       const walked = mover.walk ? this.drawWalk(mover, person.id, now) : null;
       mover.person = person;
@@ -499,7 +509,7 @@ export class PixiMap {
     }
     this.insideBefore = inside;
     this.hideFrom(this.marks, marks);
-    this.stepAt = performance.now();
+    if (advance) this.stepAt = performance.now();
   }
 
   /** The villagers in a building now (not on the map's grid: 4646 >= 0), each with the place on

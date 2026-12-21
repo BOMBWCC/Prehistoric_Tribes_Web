@@ -2,7 +2,7 @@ import type { Tile } from "../TouchMap";
 import type { LegacyRuntimeState } from "../core/LegacyRuntimeState";
 import { toJavaByte } from "../core/LegacyRuntimeState";
 import { LegacyGameState } from "../core/LegacyGameState";
-import { stepLegacyGameplayTick } from "../core/LegacyGameplayTick";
+import { resetGameplaySelection, stepLegacyGameplayTick, type LegacyGameplayTickCallbacks } from "../core/LegacyGameplayTick";
 import { stepLegacyGameplayInput } from "./LegacyGameplayInput";
 import { stepLegacyGameplayCommand } from "./LegacyGameplayCommand";
 import type { Graphics } from "../platform/Graphics";
@@ -39,7 +39,7 @@ import { stepLegacyStateS, type LegacyStateSInput } from "./LegacyStateS";
 import { stepLegacyStateT, type LegacyStateTInput } from "./LegacyStateT";
 import { stepLegacyByteActionQueue } from "./LegacyByteActionQueue";
 import { stepLegacySelectionFlags } from "./LegacySelectionFlags";
-import { stepLegacyAk, stepLegacyAl, stepLegacyAm, stepLegacyAo, stepLegacyAq, stepLegacyAs, stepLegacyAt, stepLegacyAu, stepLegacyAv, stepLegacyAw, stepLegacyAx, stepLegacyAy, stepLegacyAz, stepLegacyAA, stepLegacyAB, stepLegacyAC, stepLegacyAi, stepLegacyAKViewport, stepLegacyAL, resetLegacyAM, stepLegacyAOMap, stepLegacyMapEntry, stepLegacyAPPrefix, stepLegacyAQAudio, type LegacyAkCallbacks, type LegacyAmInput, type LegacyAqState, type LegacyAiInput, type LegacyAOMapInput, type LegacyAPPrefixInput, type LegacyAQAudioInput, type LegacyMapEntryCallbacks } from "./LegacyStateMachine";
+import { stepLegacyAk, stepLegacyAl, stepLegacyAm, stepLegacyAo, stepLegacyAq, stepLegacyAs, stepLegacyAt, stepLegacyAu, stepLegacyAv, stepLegacyAw, stepLegacyAx, stepLegacyAy, stepLegacyAz, stepLegacyAA, stepLegacyAB, stepLegacyAC, stepLegacyAi, stepLegacyAKViewport, stepLegacyAL, resetLegacyAM, stepLegacyAOMap, stepLegacyMapEntry, stepLegacyAPPrefix, stepLegacyAQAudio, type LegacyAkCallbacks, type LegacyAmInput, type LegacyAqState, type LegacyAtState, type LegacyAiInput, type LegacyAOMapInput, type LegacyAPPrefixInput, type LegacyAQAudioInput, type LegacyMapEntryCallbacks } from "./LegacyStateMachine";
 import { BLD_KIND, BLD_X, BLD_Y, UNIT_DIRECTION, UNIT_FLAGS, UNIT_HAPPINESS, UNIT_HP, UNIT_ORDER, UNIT_RECORD, UNIT_SPEED, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE, UNIT_WORK_TARGET } from "../core/DenseLayout";
 import { liveView } from "../core/LegacyRuntimeState";
 import { stepSubsystemStateCommand, subsystemBC, subsystemTenSlotReleaseEntity } from "../sim/tribe/TribeRuntime";
@@ -132,6 +132,34 @@ export function stepFrame(rt: LegacyRuntimeState, input: Omit<LegacyFrameStepInp
   stepLegacyFrame({ ...input, game: rt.game });
 }
 
+function selectionCallbacks(rt: LegacyRuntimeState): LegacyGameplayTickCallbacks {
+  return {
+    // f.l(int) (#620), the same method as every other l() call site. Was
+    // `mByte = mode` until 2026-10-08 (oracle): h()'s k:Z reset block's l(-1)
+    // clobbered m:B and never set Y:I.
+    loadMode: (mode) => rt.stepLegacyL(mode),
+    onI: () => resetLegacyZI(rt.game),
+    // f.h()'s k-reset block -- WIRED (2026-08-24), confirmed via direct
+    // bytecode read (offset 593, invokespecial #434 // Method a:(ZZZZ)V):
+    // the SAME 4-arg boolean overload already ported as
+    // runSelectionFlagsRefresh.
+    resetSelection: (a, b, c, d) => rt.runSelectionFlagsRefresh(a, b, c, d),
+    // f.h()'s own aI() call (offset 642, invokespecial #490 // Method
+    // aI:()V) -- WIRED (2026-08-24): already ported as stepLegacyAi
+    // (stepStateAi's own wrapper) but had zero callers anywhere in the
+    // codebase until now. a4 is f.a:[[B](#130) index 4, the SAME field
+    // already established as mainArrays.aByte (fixed earlier today for
+    // stepLegacyE's own teamEntitySlots duplicate-field bug).
+    onFlushPending: () => {
+      stepStateAi(rt, { a4: rt.mainArrays.aByte[4]!, dense: rt.denseState });
+    },
+  };
+}
+
+export function clearGameplaySelection(rt: LegacyRuntimeState): void {
+  resetGameplaySelection(rt.game, selectionCallbacks(rt));
+}
+
 /**
  * Enter the proven f.j() maintenance step used by the v==1 branch.
  * Entity/subsystem callbacks remain inert until their callers are mapped,
@@ -143,11 +171,7 @@ export function stepGameplayFrame(rt: LegacyRuntimeState): void {
     return rt.packedBytes[base + add] ?? 0;
   };
   stepLegacyGameplayTick(rt.game, {
-    // f.l(int) (#620), the same method as every other l() call site. Was
-    // `mByte = mode` until 2026-10-08 (oracle): h()'s k:Z reset block's l(-1)
-    // clobbered m:B and never set Y:I.
-    loadMode: (mode) => rt.stepLegacyL(mode),
-    onI: () => resetLegacyZI(rt.game),
+    ...selectionCallbacks(rt),
     onClearO: () => rt.input.clearRepeatGuard(),
     // f.h() owns the v==0 -> f.ak() dispatch in the original run loop.
     // Keep it inside rt tick so timing counters and state transitions have
@@ -226,20 +250,6 @@ export function stepGameplayFrame(rt: LegacyRuntimeState): void {
     // (oracle frame 482): a tap next to a villager never selected it.
     onK: rt.touchMap ? undefined : () => stepLegacyCursorHover(rt.game, rt.gridC, rt.denseState),
     onFrameUpdate: () => rt.stepOriginalJ(),
-    // f.h()'s k-reset block -- WIRED (2026-08-24), confirmed via direct
-    // bytecode read (offset 593, invokespecial #434 // Method a:(ZZZZ)V):
-    // the SAME 4-arg boolean overload already ported as
-    // runSelectionFlagsRefresh.
-    resetSelection: (a, b, c, d) => rt.runSelectionFlagsRefresh(a, b, c, d),
-    // f.h()'s own aI() call (offset 642, invokespecial #490 // Method
-    // aI:()V) -- WIRED (2026-08-24): already ported as stepLegacyAi
-    // (stepStateAi's own wrapper) but had zero callers anywhere in the
-    // codebase until now. a4 is f.a:[[B](#130) index 4, the SAME field
-    // already established as mainArrays.aByte (fixed earlier today for
-    // stepLegacyE's own teamEntitySlots duplicate-field bug).
-    onFlushPending: () => {
-      stepStateAi(rt, { a4: rt.mainArrays.aByte[4]!, dense: rt.denseState });
-    },
   });
 }
 
@@ -1544,33 +1554,12 @@ export function stepDefaultAo(rt: LegacyRuntimeState): void {
     // frame counter c:I #260 (so f.F() ran H() instead of G() and the
     // mission-select panel was never drawn), d to the tick counter d:I.
     onAt: () => {
-      const state = {
-        Z: rt.aoState.Z,
-        b: rt.game.difficulty,
-        c: rt.game.progressC,
-        q: rt.aoState.q,
-        Q: rt.aoState.Q,
-        d: rt.game.persistedDByte,
-        r: rt.aoState.r,
-        V: rt.aoState.V,
-        vInt: rt.aoState.vInt,
-        pByte: rt.aoState.pByte,
-        s: rt.aoState.s,
-        R: rt.aoState.R,
-        H: rt.aoState.H,
-      };
+      // The progress save runs inside stepLegacyAt and must see the new chapter and difficulty.
+      const state = liveView<LegacyAtState>(rt.game, {
+        Z: "Z", b: "difficulty", c: "progressC", q: "mission", Q: "screen", d: "persistedDByte",
+        r: "progressR", V: "progressV", vInt: "vInt", pByte: "persistedPByte", s: "sByte", R: "R", H: "H",
+      });
       stepLegacyAt({ state, onGByte: () => rt.saveOriginalResourceAction(0) });
-      rt.aoState.Z = state.Z;
-      rt.game.difficulty = state.b;
-      rt.game.progressC = state.c;
-      rt.aoState.q = state.q;
-      rt.aoState.Q = state.Q;
-      rt.game.persistedDByte = state.d;
-      rt.aoState.V = state.V;
-      rt.aoState.vInt = state.vInt;
-      rt.aoState.pByte = state.pByte;
-      rt.aoState.s = state.s;
-      rt.aoState.R = state.R;
     },
     onAv: () => {
       const state = {

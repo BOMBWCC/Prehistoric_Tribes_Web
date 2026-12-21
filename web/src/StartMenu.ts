@@ -1,7 +1,6 @@
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { ui } from "./text/UiText";
 import { ZH_LANGUAGE } from "./text/LegacyZhText";
-import type { TouchControls } from "./TouchControls";
 import { stepAs } from "./ui/UiRuntime";
 import { hdArt } from "./render/HdArt";
 import type { WideScreen } from "./WideScreen";
@@ -9,8 +8,8 @@ import type { WideScreen } from "./WideScreen";
 /**
  * The start-up picture and the start menus (round 4, user 2026-10-22; design: canvas artboard
  * "开始菜单", art: docs/hd-art-handoff.md §6). Not in the original: a page over the game while the
- * original sits on its main menu (Q 0). The player's choices are then played into the original's
- * own menus (TouchControls.startGame) behind a loading bar, so the game starts exactly as there.
+ * original sits on its main menu (Q 0). After loading, apply the chosen rows directly and let
+ * the game loop handle map entry, saved games and the opening story.
  *
  * - main: CAMPAIGN, CUSTOM, ABOUT (no back button);
  * - CAMPAIGN / CUSTOM: CONTINUE / NEW GAME when that mode has a save, else straight on; NEW GAME asks
@@ -57,11 +56,44 @@ export function savedMusic(): boolean {
 
 type Page = "splash" | "main" | "mode" | "question" | "difficulty" | "maps" | "about" | "loading";
 
+type StartPlan = { custom: boolean; resume: boolean; difficulty: 1 | 2; map: number };
+
+/** Apply the web menu's confirmed choices. Stop at the load screen (Q 22). */
+function beginGame(runtime: LegacyRuntimeState, plan: StartPlan): void {
+  const game = runtime.game;
+  const chooseRow = (row: number) => {
+    game.Z = row;
+    runtime.stepDefaultAo();
+    runtime.stepDefaultAd();
+  };
+  chooseRow(0); // Play
+  chooseRow(plan.custom ? 1 : 0);
+  if (game.screen === 3) {
+    chooseRow(plan.resume ? 0 : 1);
+    if (plan.resume) return;
+  }
+  // The web menu already confirmed replacing campaign progress.
+  if (game.screen === 16 && game.vInt === 62) chooseRow(0);
+  chooseRow(plan.difficulty);
+  if (plan.custom) {
+    chooseRow(plan.map);
+  } else {
+    // With unlocked chapters the original shows a chapter list. A new web
+    // campaign always starts at the first chapter with the tutorial enabled.
+    if (game.screen === game.progressV) chooseRow(0);
+    if (game.screen === 16 && game.vInt === 60) {
+      chooseRow(0);
+      // The chapter save precedes this prompt. Continue must restore the tutorial choice too.
+      runtime.saveOriginalResourceAction(0);
+    }
+  }
+}
+
 export function attachStartMenu(
   app: HTMLElement,
   runtime: LegacyRuntimeState,
   screen: WideScreen,
-  touch: TouchControls,
+  clearAlerts: () => void,
 ): { update(): void; covers(): boolean } {
   const game = runtime.game;
   const layer = document.createElement("div");
@@ -73,7 +105,7 @@ export function attachStartMenu(
   let custom = false;
   let difficulty: 1 | 2 = 1;
   let loadingStart = 0;
-  let started = false;
+  let pending: StartPlan | null = null;
   void hdArt.preloadAll();
 
   const language = () => LANGUAGES.find((l) => l.row === runtime.language) ?? LANGUAGES[0];
@@ -101,8 +133,7 @@ export function attachStartMenu(
   };
   const start = (resume: boolean, map = 0) => {
     history.length = 0;
-    started = false;
-    void hdArt.preloadAll().then(() => { started = true; touch.startGame({ custom, resume, difficulty, map }); });
+    pending = { custom, resume, difficulty, map };
     loadingStart = performance.now();
     show("loading");
     requestAnimationFrame(fill);
@@ -222,21 +253,33 @@ export function attachStartMenu(
    *  it), and waits short of the end until the game is on. */
   function fill(): void {
     if (page !== "loading") return;
-    const ready = started && !touch.busy;
-    const part = Math.min((performance.now() - loadingStart) / LOADING_MS, ready ? 1 : 0.9 * hdArt.preloaded());
+    const elapsed = (performance.now() - loadingStart) / LOADING_MS;
+    const loaded = hdArt.preloaded();
+    // Keep the simulation out of the loading animation, even on a warm cache.
+    if (pending && elapsed >= 1 && loaded === 1) {
+      beginGame(runtime, pending);
+      pending = null;
+    }
+    const part = Math.min(elapsed, pending ? 0.9 * loaded : 1);
     const bar = layer.querySelector<HTMLElement>(".start-loading-fill");
     if (bar) bar.style.width = `${part * 100}%`;
-    if (part >= 1) show(null);
-    else requestAnimationFrame(fill);
+    if (pending) requestAnimationFrame(fill);
   }
 
   /** Called every frame: the menu comes back whenever the original is on its main menu. */
   function update(): void {
     const mainMenu = game.loopMode !== 1 && game.screen === 0 && !screen.frozen;
-    if (page === "loading") return;
-    // At once, not after the touch script that got here (quit) ends: its last ticks showed the
-    // original's main menu for a moment (user, 2026-10-27).
-    if (page === null) { if (mainMenu) show("main"); return; }
+    if (page === "loading") {
+      if (!pending && (game.loopMode === 1 || game.screen === 18)) show(null);
+      return;
+    }
+    if (page === null) {
+      if (mainMenu) {
+        clearAlerts();
+        show("main");
+      }
+      return;
+    }
     if (page === "splash") { if (mainMenu) show("main"); else if (game.loopMode === 1) show(null); return; }
     if (!mainMenu) show(null); // the keyboard took the original's own menus elsewhere
   }

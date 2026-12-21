@@ -83,7 +83,7 @@ export type LegacyAmInput = {
   readonly onD?: (value: number) => boolean;
 };
 
-/** Exact T=0/1/2 branches and fixed writes from f.am(). */
+/** f.am() with the browser store's atomic replacement semantics on write failure. */
 export function stepLegacyAm(input: LegacyAmInput): void {
   const { state } = input;
   state.Q = state.R;
@@ -102,15 +102,16 @@ export function stepLegacyAm(input: LegacyAmInput): void {
     return;
   }
   if (state.T === 1) {
+    const previousCampaign = state.tByte;
+    const previousCustom = state.W;
     if (state.uCounter > 0 && state.uCounter < 41) state.tByte = toByte(state.tByte + 1);
     const resourceAction = input.onResourceAction ?? input.onGByte;
     const ok = resourceAction(state.q < 7 ? 1 : 2);
     if (!ok) {
-      if (state.q < 7) state.tByte = -1;
-      else {
-        state.W = false;
-        input.onWReset?.();
-      }
+      // A failed localStorage replacement leaves the previous record readable.
+      state.tByte = previousCampaign;
+      state.W = previousCustom;
+      if (state.q >= 7 && !previousCustom) input.onWReset?.();
       state.vInt = 66;
     } else {
       state.vInt = 67;
@@ -921,14 +922,15 @@ export type LegacyAgInput = {
   readonly onFourFlags?: (values: boolean[]) => void;
 };
 
-/** Group key 7/9 held (G = 2/3): the current selection becomes group G. Exact f.aG(), 0..300. */
-export function stepLegacyAg(input: LegacyAgInput): void {
+function squadRow(digit: number) {
+  return digit === 7 ? 2 : digit === 9 ? 3 : undefined;
+}
+
+/** Touch supplies the row directly. Key replay uses the held digit as in f.aG(). */
+export function stepLegacyAg(input: LegacyAgInput, G = squadRow(input.state.i)): void {
   const { state, a, dense } = input;
   state.wFlag = false; state.I = 0;
-  let G: number;
-  if (state.i === 7) G = 2;
-  else if (state.i === 9) G = 3;
-  else return;
+  if (G === undefined) return;
   for (let L = 0; L < 50; L += 1) {
     a[0]![L] = state.F !== -1 ? a[state.F]![L]! : (L === 0 ? state.k : 0);
     dense[UNIT_SELECTION + a[G]![L]!] = 0;
@@ -958,13 +960,10 @@ export type LegacyAhInput = {
 };
 
 /** Group key 7/9 tapped: recall group G, or jump to it if already selected. Exact f.aH(), 0..215. */
-export function stepLegacyAh(input: LegacyAhInput): void {
+export function stepLegacyAh(input: LegacyAhInput, G = squadRow(input.state.i)): void {
   const { state, a, dense } = input;
   state.wFlag = false; state.I = 0;
-  let G: number;
-  if (state.i === 7) G = 2;
-  else if (state.i === 9) G = 3;
-  else return;
+  if (G === undefined) return;
   if (state.F === G) {
     input.onJump?.(a[state.F]![0]!, 0);
     return;

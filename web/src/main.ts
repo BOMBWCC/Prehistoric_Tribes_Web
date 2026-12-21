@@ -69,20 +69,22 @@ function refreshDebugOverlay(): void {
 }
 refreshDebugOverlay();
 const keys = new KeyState();
-const detachKeyboard = attachOriginalKeyboard(window, keys, () => runtime.game.loopMode !== 1);
-window.addEventListener("beforeunload", detachKeyboard, { once: true });
 
 // Touch and mouse: taps and drags on the screen (TouchControls) plus the HUD buttons over it.
 const touch = attachTouchControls(screen, runtime, keys, () => {
   // Update selection and its panel on release, without advancing the world.
+  if (runtime.game.barMode === 0 || (runtime.game.barMode === 1 && runtime.game.selectionGroup !== -1)) pixiMap.refreshSelection();
   hud.update(false);
   hud.track();
 });
 touch.setPreselectHandler((villager, building) => pixiMap.preselect(villager, building));
-const notify = attachAlerts(app, runtime, touch);
+const { notify, clear: clearAlerts } = attachAlerts(app, runtime, touch);
 const hud = attachHud(app, runtime, screen, touch, attachSettings(app, screen, runtime), attachHelp(app, runtime), notify);
 const menuHud = attachMenuHud(app, runtime, screen, touch);
-const startMenu = attachStartMenu(app, runtime, screen, touch);
+const startMenu = attachStartMenu(app, runtime, screen, clearAlerts);
+// Browser input must not navigate the hidden original menu behind the web pages or loading bar.
+const detachKeyboard = attachOriginalKeyboard(window, keys, () => runtime.game.loopMode !== 1 && !startMenu.covers());
+window.addEventListener("beforeunload", detachKeyboard, { once: true });
 const storyHud = attachStoryHud(app, runtime, screen, touch, notify);
 // Pinch and double-tap zoom on iOS Safari, which ignores the viewport's user-scalable=no.
 for (const type of ["gesturestart", "gesturechange", "dblclick"]) {

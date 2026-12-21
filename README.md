@@ -19,6 +19,7 @@ On a phone, play in portrait mode. Use **Add to Home Screen** to launch the game
 |---|---|
 | Explore | Drag the map with one finger. Pinch to zoom. Tap the horn and choose **Mini map** to see the whole area. |
 | Select a group | Hold the map until the ring fills, then drag a box around the villagers. Tap × to clear the selection. |
+| Save a squad | Select villagers and tap **+**. Tap a squad to select it, then tap it again to find it on the map. Hold its portrait to replace or disband it. |
 | Give an order | Tap a villager, then tap open ground to walk or a resource to gather it. Double-tap to run. Villagers carrying supplies or throwing stones can only walk. |
 | Call someone out of a building | Open the building or the horn’s **Villagers** list. Tap a portrait to inspect it, then ✓ to call the villager outside. Going back leaves them at work. |
 | Place a building or flag | Drag the preview to the screen edge to scroll the map. Tap ✓ to confirm. For a new building, select a villager and tap the site to start construction. |

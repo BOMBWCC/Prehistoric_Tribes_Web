@@ -201,6 +201,19 @@ function freshRuntime() {
   assert.equal(rt.game.vInt, 60);
 }
 
+// The first campaign writes its progress inside the difficulty callback.
+{
+  const { rt } = freshRuntime();
+  Object.assign(rt.game, { screen: 13, Z: 2, mission: 0, progressR: 0, sByte: -1, progressC: 0 });
+  let saved;
+  rt.saveOriginalResourceAction = () => {
+    saved = [rt.game.sByte, rt.game.progressC];
+    return true;
+  };
+  rt.stepDefaultAo();
+  assert.deepEqual(saved, [0, 1]);
+}
+
 // Q===24 (onAv): Q=15, mByte=-1, onCByte -> selectResourceSection(75).
 {
   const { rt, calls } = freshRuntime();

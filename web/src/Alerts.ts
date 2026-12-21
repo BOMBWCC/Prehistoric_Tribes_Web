@@ -32,9 +32,9 @@ const TYPE_ICONS: Record<number, string> = {
   1: "pt-child", 2: "pt-child", 3: "mood-5", 4: "mood-5", 5: "bld-hut", 6: "club", 7: "mood-5", 8: "demolish", 9: "icon-stone", 10: "bld-hut", 11: "icon-people",
 };
 
-/** Adds the feed; returns a function that posts a line of text to it, with an hd/ui icon, red-edged
+/** Adds the feed; returns a reset and a function that posts a line of text, with an hd/ui icon, red-edged
  *  when `alert`, jumping to tile (x, y) when tapped if it has one. */
-export function attachAlerts(app: HTMLElement, runtime: LegacyRuntimeState, touch: TouchControls): (text: string, icon?: string, alert?: boolean, x?: number, y?: number) => void {
+export function attachAlerts(app: HTMLElement, runtime: LegacyRuntimeState, touch: TouchControls) {
   const feed = document.createElement("div");
   feed.className = "notice-feed";
   feed.setAttribute("role", "log");
@@ -110,5 +110,13 @@ export function attachAlerts(app: HTMLElement, runtime: LegacyRuntimeState, touc
   };
 
   // Posted on purpose (e.g. "game saved."): shown every time, not held back like repeats.
-  return (text, icon = "", alert = false, x = 0, y = 0) => { lastShown.delete(text); post(text, x, y, alert, icon); };
+  const notify = (text: string, icon = "", alert = false, x = 0, y = 0) => { lastShown.delete(text); post(text, x, y, alert, icon); };
+  const clear = () => {
+    for (const entry of live.values()) window.clearTimeout(entry.timer);
+    live.clear();
+    lastShown.clear();
+    lastBlow = -Infinity;
+    feed.replaceChildren();
+  };
+  return { notify, clear };
 }

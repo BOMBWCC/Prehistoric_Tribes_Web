@@ -58,6 +58,129 @@ async function boxSelect(t, id) {
 
 export default [
   {
+    name: "pause timing: a second tap before the next tick must not leave the map stuck (BUG-066)",
+    async run(t) {
+      await start(t);
+      const result = await t.eval(() => {
+        const button = document.querySelector(".hud-menu-button");
+        button.click();
+        button.click();
+        S.step(8);
+        return { mode: __prehistoricRuntime.game.loopMode, frozen: __prehistoricScreen.frozen,
+          menu: !document.querySelector(".hud-menu").hidden, build: !document.querySelector(".hud-build-button").hidden };
+      });
+      t.expect.deepEqual(result, { mode: 1, frozen: false, menu: false, build: true });
+    },
+  },
+  {
+    name: "close timing: dismiss a selection, placement, cards and flag immediately",
+    async run(t) {
+      const { id } = await start(t, { stock: 150 });
+      await select(t, id);
+      const delays = await t.eval((id) => {
+        const rt = __prehistoricRuntime, g = rt.game;
+        const get = (selector) => document.querySelector(selector);
+        const dismiss = (button, ready) => {
+          get(button).click();
+          let steps = 0;
+          while (!ready() && steps < 12) { S.step(1); steps++; }
+          return steps;
+        };
+        const map = () => g.barMode === 0 && !g.kByte && g.selectionGroup === -1 && !get(".hud-build-button").hidden && get(".hud-sheet").hidden;
+        const pixi = __prehistoricPixiMap;
+        const person = () => pixi.movers.get(`u${id}`).person;
+        const ring = () => person().body.some((op) => op.op === "ellipse");
+        const health = () => person().overlay.some((op) => op.op === "rect");
+        if (!ring() || !health()) throw new Error("expected a visible selection ring and health bar");
+        const stepAt = pixi.stepAt;
+        const selection = dismiss(".hud-sheet-close", () => map() && !ring() && !health());
+        if (pixi.stepAt !== stepAt) throw new Error("deselecting restarted movement interpolation");
+        S.step(5);
+        get(".hud-build-button").click();
+        get('.hud-card[data-kind="2"]').click();
+        const placement = dismiss(".hud-fab", () => __prehistoricScreen.buildCardsOpen && !get(".hud-sheet").hidden && !rt.touchMap.preview);
+        S.step(5);
+        const cards = dismiss(".hud-sheet-close", map);
+        S.step(5);
+        get(".hud-cmd").click();
+        get('.hud-cmd-item[data-ui-label="orders.formUp"]').click();
+        const flag = dismiss(".hud-fab", () => map() && !rt.touchMap.preview && !g.formUpActive);
+        return { selection, placement, cards, flag };
+      }, id);
+      t.expect.deepEqual(delays, { selection: 0, placement: 0, cards: 0, flag: 0 }, JSON.stringify(delays));
+      // A second selection can be cancelled before its press highlight becomes a normal ring.
+      const v = await t.eval((id) => T.villager(id), id);
+      await t.tapTile(v.x, v.y, 0);
+      const marks = await t.eval(async (id) => {
+        const { UNIT_HP } = await import("/src/core/DenseLayout.ts");
+        const pixi = __prehistoricPixiMap;
+        if (pixi.preselected.villager !== id) throw new Error("expected the early ring");
+        __prehistoricRuntime.denseState[UNIT_HP + id] = 1;
+        document.querySelector(".hud-sheet-close").click();
+        const person = pixi.movers.get(`u${id}`).person;
+        return { early: pixi.preselected.villager, ring: person.body.some((op) => op.op === "ellipse"),
+          fill: person.overlay.filter((op) => op.op === "rect")[2]?.width };
+      }, id);
+      t.expect.ok(!marks.early && !marks.ring && marks.fill >= 1, JSON.stringify(marks));
+    },
+  },
+  {
+    name: "pause timing: pause with a selection, freeze the world, resume on the same map",
+    async run(t) {
+      const { id } = await start(t);
+      await select(t, id);
+      const info = () => t.eval(() => {
+        const g = __prehistoricRuntime.game;
+        return { frame: T.ui().frame, camera: [g.cameraColumn, g.cameraRow], bar: g.barMode,
+          map: g.loopMode === 1, frozen: __prehistoricScreen.frozen, menu: !document.querySelector(".hud-menu").hidden };
+      });
+      if (process.env.SHOT) await t.page.addStyleTag({ content: 'pre[aria-label="Legacy runtime debug overlay"] { display: none }' });
+      const before = await info();
+      const button = t.page.locator(".hud-menu-button");
+      await button.tap();
+      let open = 0, resume = 0;
+      while (!(await info()).menu && open < 12) { await t.step(1); open++; }
+      const paused = await info();
+      if (process.env.SHOT) await t.page.screenshot({ path: process.env.SHOT + "-paused.png" });
+      await t.step(10);
+      t.expect.deepEqual(await info(), paused);
+      await button.tap();
+      while (!(await info()).map && resume < 12) { await t.step(1); resume++; }
+      const back = await info();
+      if (process.env.SHOT) await t.page.screenshot({ path: process.env.SHOT + "-resumed.png" });
+      t.expect.deepEqual([open, resume], [0, 0], JSON.stringify({ open, resume, before, paused, back }));
+      t.expect.deepEqual(paused, { ...before, bar: 0, map: false, frozen: true, menu: true });
+      t.expect.deepEqual(back, { ...before, bar: 0 });
+      await t.step(5);
+      t.expect.ok((await info()).frame > before.frame);
+    },
+  },
+  {
+    name: "pause timing: pause during placement, dismiss on the shade and reopen immediately",
+    async run(t) {
+      await start(t, { stock: 150 });
+      const button = t.page.locator(".hud-menu-button");
+      await t.page.locator(".hud-build-button").tap();
+      await t.page.locator('.hud-card[data-kind="2"]').tap();
+      t.expect.ok(await t.visible(".hud-ghost"));
+      await button.tap();
+      t.expect.ok(await t.visible(".hud-menu"));
+      t.expect.ok(!(await t.visible(".hud-ghost")));
+      await t.page.touchscreen.tap(180, 490);
+      t.expect.ok(await t.visible(".hud-build-button"));
+      t.expect.ok(await t.eval(() => !__prehistoricRuntime.touchMap.preview && !__prehistoricScreen.frozen && T.ui().barMode === 0));
+      await button.tap();
+      t.expect.ok(await t.visible(".hud-menu"));
+      await t.page.locator('.hud-menu-item[data-ui-label="menu.save"]').tap();
+      await t.until(() => [...document.querySelectorAll(".notice")].some((n) => /已保存|Game saved/i.test(n.textContent)),
+        { max: 60, chunk: 1, what: "save tapped on the first frame of the menu" });
+      t.expect.equal(await t.eval(() => __prehistoricRuntime.game.screen), 10, "menu now offers Load");
+      await button.tap();
+      await t.step(8);
+      t.expect.ok(await t.visible(".hud-build-button"));
+    },
+  },
+  {
     name: "building panel: a tap on the store opens it; the chief's hut has nothing to do",
     async run(t) {
       const s = await start(t);
@@ -114,8 +237,9 @@ export default [
       await t.page.locator(".hud-sheet-close").tap();
       t.expect.ok(await t.visible(".hud-group"), "back to the row");
       t.expect.equal(await t.eval(() => T.ui().group), group, "back kept the same group");
-      await t.tap(".hud-sheet-close");
-      t.expect.equal(await t.eval(() => T.ui().barMode), 0, "deselected");
+      await t.page.locator(".hud-sheet-close").tap();
+      t.expect.deepEqual(await t.eval(() => [T.ui().barMode, T.ui().group, __prehistoricRuntime.mainArrays.aByte[4].some(Boolean)]),
+        [0, -1, false], "deselect and clear the temporary group within the tap");
     },
   },
   {

@@ -47,16 +47,7 @@ export function stepLegacyGameplayCommand(
       game.kResetFlag = true; // f.k:Z (#332)
       return;
     } else {
-      game.loopMode = 0;
-      game.screen = game.mission < 7 ? (game.tByte > -1 ? 10 : 11) : (game.wFlag ? 10 : 11);
-      game.R = 28;
-      game.Z = 0;
-      game.H = true;
-      game.XFlag = false;
-      game.zByte = game.cursorColumn;
-      game.BByte = game.cursorRow;
-      game.JByte = game.cameraColumn;
-      game.cameraSavedKByte = game.cameraRow; // L:B (#72)
+      openGameplayPause(game);
     }
     return;
   }
@@ -89,4 +80,20 @@ export function stepLegacyGameplayCommand(
       callbacks.onI?.();
     }
   }
+}
+
+/** Save the camera and choose the correct pause menu for the current save slot. */
+export function openGameplayPause(game: LegacyGameState): void {
+  game.loopMode = 0;
+  // f.W:Z (#112) records the custom save. Lowercase w:Z only tracks a held digit.
+  const hasSave = game.mission < 7 ? game.tByte > -1 : game.actionWFlag;
+  game.screen = hasSave ? 10 : 11;
+  game.R = 28;
+  game.Z = 0;
+  game.H = true;
+  game.XFlag = false;
+  game.zByte = game.cursorColumn;
+  game.BByte = game.cursorRow;
+  game.JByte = game.cameraColumn;
+  game.cameraSavedKByte = game.cameraRow; // L:B (#72)
 }

@@ -122,30 +122,33 @@ export function stepLegacyGameplayTick(
     game.nFlag = false;
   }
 
-  if (game.kResetFlag) { // f.k:Z (#332), not K:Z
-    game.kResetFlag = false;
-    game.sCounter = 0;
-    callbacks.loadMode?.(-1);
-    game.pendingP = false;
-    callbacks.resetSelection?.(true, true, false, false);
-    game.entityFocusFlag = false;
-    game.barMode = 0;
-    game.kByte = 0;
-    game.qCounter = 0;
-    game.BCounter = 0;
-    game.CCounter = 0;
-    game.DCounter = 0;
-    game.ECounter = 0;
-    game.selectionGroup = -1;
-    callbacks.onFlushPending?.();
-    game.boxSelecting = false;
-    game.inputT = false; // t:Z (#367)
-    callbacks.onI?.();
-  }
+  if (game.kResetFlag) resetGameplaySelection(game, callbacks);
 
   if (game.pFlag) {
     game.pFlag = false;
     callbacks.onI?.();
   }
   game.pCounter += 1;
+}
+
+/** f.h()'s k:Z block. Touch can cancel without advancing the simulation. */
+export function resetGameplaySelection(game: LegacyGameState, callbacks: LegacyGameplayTickCallbacks): void {
+  game.kResetFlag = false;
+  game.sCounter = 0;
+  callbacks.loadMode?.(-1);
+  game.pendingP = false;
+  callbacks.resetSelection?.(true, true, false, false);
+  game.entityFocusFlag = false;
+  game.barMode = 0;
+  game.kByte = 0;
+  game.qCounter = 0;
+  game.BCounter = 0;
+  game.CCounter = 0;
+  game.DCounter = 0;
+  game.ECounter = 0;
+  game.selectionGroup = -1;
+  callbacks.onFlushPending?.();
+  game.boxSelecting = false;
+  game.inputT = false; // t:Z (#367)
+  callbacks.onI?.();
 }

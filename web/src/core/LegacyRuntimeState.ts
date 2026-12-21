@@ -2488,7 +2488,7 @@ export class LegacyRuntimeState {
   }
 
   /** f.aG()/f.aH() (#488/#489): keys 7/9 held store the selection as group 2/3, tapped recall it. WIRED 2026-09-23. */
-  stepGroupKey(store: boolean): void {
+  stepGroupKey(store: boolean, row?: 2 | 3): void {
     const state = liveView<LegacyGroupKeyState>(this.game, {
       wFlag: "wFlag", I: "inputI", i: "digitKey", F: "selectionGroup", k: "kByte", w: "barMode",
     });
@@ -2499,13 +2499,13 @@ export class LegacyRuntimeState {
       onFourFlags: (v: boolean[]) => this.runSelectionFlagsRefresh(v[0]!, v[1]!, v[2]!, v[3]!),
     };
     if (store) {
-      stepLegacyAg({ ...common, onEntityTick: (id) => this.stepSelectionE(id) });
+      stepLegacyAg({ ...common, onEntityTick: (id) => this.stepSelectionE(id) }, row);
     } else {
       stepLegacyAh({
         ...common,
         onAI: () => stepLegacyAi({ a4: this.mainArrays.aByte[4]!, dense: this.denseState }),
         onJump: (id, offset) => this.stepEntityCoordinateUpdate(id, offset),
-      });
+      }, row);
     }
   }
 

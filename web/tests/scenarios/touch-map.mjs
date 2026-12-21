@@ -25,9 +25,9 @@ export default [
         // Simulate a prior frame where slot 0 belonged to a lower figure.
         const near = { ...p, overlay: bar.slice(0, 1) };
         const far = { ...p, key: "other", at: { ...p.at, y: p.at.y - 32 }, overlay: bar.slice(1) };
-        map.drawMovers([near, far]);
+        map.drawMovers([near, far], true);
         map.objects.sortChildren();
-        map.drawMovers([{ ...p, overlay: bar }]);
+        map.drawMovers([{ ...p, overlay: bar }], true);
         map.objects.sortChildren();
         const layers = map.marks.slice(0, 3).map(s => map.objects.children.indexOf(s));
         map.render();

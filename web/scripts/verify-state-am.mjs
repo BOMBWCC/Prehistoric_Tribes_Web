@@ -28,12 +28,24 @@ assert.deepEqual(events0, [["selection", true, true, false, false], ["b", 44]]);
 const t1 = { Q: 22, R: 11, H: false, T: 1, q: 2, uCounter: 4, tByte: 0, W: true, vInt: 0, A: false, vByte: 0, mByte: 0 };
 const calls1 = [];
 stepLegacyAm({ state: t1, packedBytes, packedOffsets, onGByte: () => { throw new Error("T=1 should use explicit resource callback"); }, onResourceAction: (v) => { calls1.push(v); return false; }, onN: () => calls1.push("n"), onU: () => calls1.push("u") });
-assert.equal(t1.tByte, -1);
+assert.equal(t1.tByte, 0, "failed overwrite retains the previous campaign");
 assert.equal(t1.vInt, 66);
-assert.equal(t1.R, 11);
+assert.equal(t1.R, 10);
 assert.equal(t1.A, true);
 assert.equal(t1.vByte, 0);
 assert.deepEqual(calls1, [1, "n", "u"]);
+
+for (const q of [2, 11]) for (const existing of [false, true]) {
+  const state = { ...t1, q, tByte: existing ? 3 : -1, W: existing };
+  stepLegacyAm({ state, packedBytes, packedOffsets, onGByte: () => {
+    if (q < 7) state.tByte = 4; else state.W = true;
+    return false;
+  } });
+  assert.equal(state.vInt, 66);
+  assert.equal(state.R, existing ? 10 : 11);
+  assert.equal(state.tByte, existing ? 3 : -1);
+  assert.equal(state.W, existing);
+}
 
 const t2 = { Q: 22, R: 11, H: false, T: 2, q: 8, uCounter: 0, tByte: 0, W: true, vInt: 0, A: false, vByte: 0, mByte: 0 };
 stepLegacyAm({ state: t2, packedBytes, packedOffsets, onGByte: () => false, onD: () => false });

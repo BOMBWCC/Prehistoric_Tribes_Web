@@ -4,6 +4,8 @@ import { TouchMap } from "./TouchMap";
 import { BLD_KIND, UNIT_AGE, UNIT_HP, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_RECORD } from "./core/DenseLayout";
 import type { WideScreen } from "./WideScreen";
 import { adjustWeaponCount } from "./ui/LegacyZAe";
+import { clearGameplaySelection } from "./ui/UiRuntime";
+import { openGameplayPause } from "./ui/LegacyGameplayCommand";
 import { stepLegacyEntityRecordCancel } from "./sim/units/LegacyEntityRecordCancel";
 
 /** Map gestures dispatch to tiles or unit IDs. Build cards and horn orders use the active command list. */
@@ -35,9 +37,9 @@ export type TouchControls = {
   focus(tx: number, ty: number): void;
   /** Makes a DOM button hold an original key while it is pressed. */
   bindKey(button: HTMLElement, key: OriginalKeyName): void;
-  /** Presses and releases `key`, held for `ticks` ticks (a tap is one; 7 / 9 held 4 or more with
-   *  units selected store them as a group, f.h()'s I:B count). */
+  /** Presses and releases a key for the remaining story screens. */
   pressKey(key: OriginalKeyName, ticks?: number): void;
+  squad(row: 2 | 3, action: "store" | "recall"): void;
   /** A box select is being dragged (started by a long press on the map). */
   readonly boxing: boolean;
   /** Drops the box being dragged without selecting anyone. */
@@ -56,6 +58,7 @@ export type TouchControls = {
   /** Adjust just the tapped weapon in the open armoury. */
   adjustInBar(index: number, delta: -1 | 1): void;
   cancelAim(): void;
+  cancelPlacement(): void;
   fireAt(tx: number, ty: number): void;
   /** Selects our villager `id` as a tap on them on the map would (w == 1); from a building's bar,
    *  one inside is first brought out (get out!). */
@@ -77,11 +80,6 @@ export type TouchControls = {
   setPreselectHandler(handler: (villager: number, building: number) => void): void;
   /** Closes any open bar, the build cards or a selection. */
   closeBars(): void;
-  /** The start menu's choices (round 4) played into the original's menus from the main menu (Q 0):
-   *  PLAY, then campaign / custom (Q 2), continue / new game (Q 3), yes to every question (Q 16:
-   *  the lost saves, "enable tutorial?"), the difficulty (Q 13 row 1 easy, 2 hard) and the map
-   *  (Q 9), as each comes, until the game or the story (Q 18) is on. */
-  startGame(plan: { custom: boolean; resume: boolean; difficulty: 1 | 2; map: number }): void;
   /** Start-up (user, 2026-10-17): answers the language list (Q 14, row `language`) and the
    *  "play music?" question (Q 16: left soft key yes, right soft key no) as they come. */
   answerStartQuestions(language: number, music: boolean): void;
@@ -95,9 +93,9 @@ export type TouchControls = {
   pauseMenu(item: PauseItem, onMessage?: (record: number) => void): void;
 };
 
-export type PauseItem = "resume" | "load" | "save" | "options" | "help" | "quit";
-/** The pause menu's rows (measured 2026-10-17): Q 10 has LOAD, Q 11 (no save yet) does not. */
-const PAUSE_ROWS: Record<number, readonly PauseItem[]> = {
+export type PauseItem = "resume" | "load" | "save" | "quit";
+/** Settings and help open in the HUD but still occupy rows in the original menu. */
+const PAUSE_ROWS: Record<number, readonly (PauseItem | "options" | "help")[]> = {
   10: ["resume", "load", "save", "options", "help", "quit"],
   11: ["resume", "save", "options", "help", "quit"],
 };
@@ -228,14 +226,8 @@ export function attachTouchControls(
         }
         refresh();
       };
-      if (barOpen || script) {
-        const previous = script;
-        run((function* () {
-          if (previous) yield* previous;
-          yield* backOut();
-          if (game.barMode === 0) select();
-        })());
-      } else select();
+      if (barOpen || script) afterInput(() => { if (closeToMap()) select(); });
+      else select();
       return;
     }
     if (game.barMode !== 1) return;
@@ -604,9 +596,24 @@ export function attachTouchControls(
     game.inputT = false;
   }
 
-  /** Backs out with the right soft key until no selection or bar is open (at most four presses). */
-  function* backOut(): Script {
-    for (let i = 0; i < 4 && game.loopMode === 1 && game.barMode !== 0; i += 1) yield* tapKey(OriginalKey.SOFT_RIGHT);
+  /** Let an outstanding key sequence release its keys first. */
+  function afterInput(action: () => void): void {
+    const previous = script;
+    if (!previous) { action(); return; }
+    run((function* () { yield* previous; action(); })());
+  }
+
+  /** Restore the panel under a preview or prompt, then dismiss it and any selection. */
+  function closeToMap(): boolean {
+    if (game.loopMode !== 1 || game.choosingChief) return false;
+    leaving = null;
+    lastOrder = null;
+    map.feedback = null;
+    map.preview = null;
+    if (game.barMode === 3 || game.barMode === 4) runtime.stepLegacyL(-1);
+    if (game.barMode === 2) runtime.stepZAh();
+    if (game.barMode === 1) clearGameplaySelection(runtime);
+    return game.barMode === 0;
   }
 
   function activateCommand(codes: readonly number[]) {
@@ -645,6 +652,20 @@ export function attachTouchControls(
     },
     get boxing() { return box !== null; },
     get busy() { return script !== null; },
+    squad(row, action) {
+      if (game.loopMode !== 1 || game.choosingChief || game.barMode > 1 || script) return;
+      const store = action === "store";
+      if (store ? game.barMode !== 1 : !runtime.mainArrays.aByte[row]?.[0]) return;
+      leaving = null;
+      lastOrder = null;
+      map.feedback = null;
+      if (preselected) preselect(0, 0);
+      const jump = !store && game.selectionGroup === row;
+      runtime.stepGroupKey(store, row);
+      game.selectedId = 0;
+      if (jump) screen.updateView();
+      refresh();
+    },
     pickInBar(index: number, presses = 1) {
       if (game.barMode !== 2) return;
       if (screen.buildCardsOpen || screen.buildingMenuOpen) {
@@ -681,6 +702,13 @@ export function attachTouchControls(
       runtime.stepLegacyL(-1);
       refresh();
     },
+    cancelPlacement() {
+      if (!map.placing) return;
+      // A flag returns straight to the map. A building restores the card list.
+      runtime.stepLegacyL(-1);
+      map.preview = null;
+      refresh();
+    },
     fireAt(tx, ty) { map.giveTo(tx, ty); },
     villagerTile: tileOf,
     adultNear(clientX: number, clientY: number) {
@@ -693,29 +721,8 @@ export function attachTouchControls(
     setPreselectHandler(handler) { preselectHandler = handler; },
     setMapTapHandler(handler: ((villager: number) => void) | null) { mapTapHandler = handler; },
     closeBars() {
-      if (!script && game.loopMode === 1 && game.barMode === 2 && !game.choosingChief &&
-          (game.entityFocusFlag || screen.buildingMenuOpen) && !game.kByte && game.selectionGroup === -1) {
-        runtime.stepZAh();
-        refresh();
-      } else run(backOut());
-    },
-    startGame(plan) {
-      const rows: Record<number, number> = { 0: 0, 2: plan.custom ? 1 : 0, 3: plan.resume ? 0 : 1, 13: plan.difficulty, 9: plan.map };
-      run((function* () {
-        for (let i = 0; i < 1000 && game.loopMode !== 1 && game.screen !== 18; i += 1) {
-          const at = game.screen;
-          if (at === 16) {
-            for (let j = 0; j < 6; j += 1) yield; // the question takes keys after its first ticks
-            yield* tapKey(OriginalKey.SOFT_LEFT);
-          } else if (rows[at] !== undefined && runtime.touchMenuQ === at) {
-            yield* pickRow(rows[at]!);
-          } else {
-            yield;
-            continue;
-          }
-          for (let j = 0; j < 100 && game.screen === at; j += 1) yield;
-        }
-      })());
+      if (preselected) preselect(0, 0);
+      afterInput(() => { if (closeToMap()) refresh(); });
     },
     answerStartQuestions(language: number, music: boolean) {
       run((function* () {
@@ -740,37 +747,48 @@ export function attachTouchControls(
       })());
     },
     command(codes: readonly number[]) {
-      if (game.loopMode !== 1) return;
-      if (game.barMode === 0 && !script) { activateCommand(codes); return; }
-      run((function* () {
-        yield* backOut();
-        if (game.loopMode === 1 && game.barMode === 0) activateCommand(codes);
-      })());
+      afterInput(() => { if (closeToMap()) activateCommand(codes); });
     },
     openBuildList() { controls.command([10]); },
     openPause() {
-      if (game.loopMode !== 1) return;
-      run((function* () {
-        yield* backOut();
-        if (game.barMode === 0) yield* tapKey(OriginalKey.SOFT_RIGHT);
-      })());
+      if (preselected) preselect(0, 0);
+      afterInput(() => {
+        if (!closeToMap()) return;
+        openGameplayPause(game);
+        refresh();
+      });
     },
     pauseMenu(item: PauseItem, onMessage?: (record: number) => void) {
-      run((function* () {
+      if (item === "resume") {
+        afterInput(() => {
+          if (game.loopMode !== 0 || !PAUSE_ROWS[game.screen]) return;
+          runtime.stepDefaultAn();
+          runtime.stepDefaultAd();
+          refresh();
+        });
+        return;
+      }
+      afterInput(() => {
         const rows = PAUSE_ROWS[game.screen];
-        if (!rows) return;
-        if (item === "resume") { yield* tapKey(OriginalKey.SOFT_RIGHT); return; }
+        if (game.loopMode !== 0 || !rows) return;
         const index = rows.indexOf(item);
         if (index < 0) return;
-        yield* navigate(() => game.Z, index, OriginalKey.UP, OriginalKey.DOWN, true);
-        // The prompt and the message wait for a key; anything else ends the script.
-        for (let i = 0; i < 4; i += 1) {
-          yield;
-          if (game.screen === 16) yield* tapKey(OriginalKey.FIRE);
-          else if (game.screen === 21) { onMessage?.(game.vInt); yield* tapKey(OriginalKey.FIRE); }
-          else return;
+        // The HUD has already asked for confirmation. Run the same menu transitions
+        // without navigating from the previous row or advancing the simulation.
+        game.Z = index;
+        runtime.stepDefaultAo();
+        if (game.screen === 16) runtime.stepDefaultAo();
+        runtime.stepDefaultAd();
+        if (game.screen === 22) {
+          runtime.stepDefaultAm();
+          runtime.stepDefaultAd();
         }
-      })());
+        if (item === "save" && game.screen === 21) {
+          onMessage?.(game.vInt);
+          runtime.stepDefaultAo();
+        }
+        refresh();
+      });
     },
     focus(tx: number, ty: number) {
       if (game.loopMode !== 1) return;

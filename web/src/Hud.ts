@@ -20,21 +20,17 @@ const SHEET_HEIGHT = 112; // the bottom sheet's content height (styles.css .hud-
  *
  * - top right, at the resource bar's right end: the game menu. Opening it pauses the game -- it
  *   enters the original's pause menu, while the screen keeps the map -- and drops down Save, Load,
- *   Settings, Help, Quit; each runs the original's own menu item (its yes / no prompts become a
- *   confirmation box with the original's text, its "game saved." a notice). Tapping elsewhere or
+ *   Settings, Help, Quit. The HUD handles confirmations, notices, settings and help. Tapping elsewhere or
  *   the icon again closes it and the game goes on (the original's RESUME);
  * - the top bar: HD counters (round 3);
  * - bottom right, for the right thumb (round 3): the build button (it opens the original's build
  *   cards, shown as the build list in the bottom sheet), the command button above it (call to arms,
  *   form up, the map -- the original's command bar items) and the squads at the right edge (the
  *   original's 7 / 9 groups); icons only, a long press shows a name;
- * - left of it, only when they apply: cancel (the right soft key until nothing is open: cancels the
- *   selection, closes a bar), left / right while a bar is open;
- * - placing a building: ✕ (back, right soft key) where the build button was, and a tick at the
- *   footprint's corner places it (FIRE) -- shown only where the original allows the building;
+ * - cancel clears the selection or closes the open panel;
+ * - placing a building: ✕ goes back to the list. A tick at the footprint's corner confirms a valid site;
  * - a building's bar (one tap on it) as the building panel in the bottom sheet, ✓ left of its ✕
  *   when something waits for confirming; a weapon or spell for a villager is aimed by tapping one.
- * Every control only presses the original's keys, so the keyboard and the game logic are unchanged.
  */
 
 export function attachHud(
@@ -120,7 +116,7 @@ export function attachHud(
   const resume = () => {
     paused = false;
     menuList.hidden = true;
-    if (inPauseMenu()) touch.pauseMenu("resume");
+    touch.pauseMenu("resume");
   };
   menuButton.addEventListener("click", () => (paused ? resume() : pause()));
   document.addEventListener("pointerdown", (event) => {
@@ -178,7 +174,7 @@ export function attachHud(
   let dragFrame = 0;
   let dropped = false; // the click after a drag is not a tap
   let giveTo = 0; // the villager a drop is for, until the aiming is up
-  let giving = false; // a drop's keys are running: the panel stays
+  let giving = false; // Keep the panel open while handing out a weapon.
   const dragIcon = document.createElement("img");
   dragIcon.className = "hud-pick-marker";
   dragIcon.alt = "";
@@ -293,11 +289,7 @@ export function attachHud(
   fab.innerHTML = img("btn-tick", "tick") + img("btn-x", "back");
   fab.addEventListener("click", () => {
     if (picking) { confirmPick(); hudView.update(false); track(); return; }
-    // While placing it is the way back (the right soft key: back to the build cards). Choosing a
-    // rally / call-to-arms spot (s 100) it goes straight back to the map, past the original's
-    // command bar the soft key would show (BUG-029); the keyboard's soft key still shows it.
-    if (game.barMode === 3 && game.cSInt === 100) touch.closeBars();
-    else if (game.barMode === 3) touch.pressKey(OriginalKey.SOFT_RIGHT);
+    touch.cancelPlacement();
   });
 
   // The command button: unfolds call to arms, form up, the map upwards; lit (with the running
@@ -372,14 +364,10 @@ export function attachHud(
   };
   // The squads (the original's 7 / 9 groups, f.a:[[B rows 2 / 3; user's design 2026-10-21): a head
   // with the head count at the right edge for each stored squad; a tap selects it. With villagers
-  // selected and a squad free, a dashed "+" stores them there (the key held 5 ticks, which f.h()
-  // counts as a hold). A long press on a squad: replace it with the selection, or disband it.
-  const SQUADS = [
-    { row: 2, key: OriginalKey.DIGIT_7 },
-    { row: 3, key: OriginalKey.DIGIT_9 },
-  ];
+  // selected and a squad free, a dashed "+" stores them there. Long press to replace or disband.
+  const SQUADS = [{ row: 2 }, { row: 3 }] as const;
   type Squad = (typeof SQUADS)[number];
-  const store = (squad: Squad) => touch.pressKey(squad.key, 5);
+  const store = (squad: Squad) => touch.squad(squad.row, "store");
   const squadBox = document.createElement("div");
   squadBox.className = "hud-squads";
   const squadPop = document.createElement("div");
@@ -402,6 +390,7 @@ export function attachHud(
       for (const id of members ?? []) if (id > 0 && runtime.denseState[UNIT_SELECTION + id] === popFor.row) runtime.denseState[UNIT_SELECTION + id] = 0;
       members?.fill(0);
       if (game.selectionGroup === popFor.row) touch.closeBars();
+      else drawSquads();
     }
     closePop();
   });
@@ -423,7 +412,7 @@ export function attachHud(
       squadPop.hidden = false;
       return true;
     });
-    chip.addEventListener("click", () => { if (!held()) touch.pressKey(squad.key); });
+    chip.addEventListener("click", () => { if (!held()) touch.squad(squad.row, "recall"); });
     squadBox.append(chip);
     return { chip, squad, count: chip.querySelector<HTMLElement>(".count")!, shown: "" };
   });
@@ -459,8 +448,6 @@ export function attachHud(
   actions.append(left, right, cancelBox, cancel);
   touch.bindKey(left, OriginalKey.LEFT);
   touch.bindKey(right, OriginalKey.RIGHT);
-  // Backs out all the way: a selection, a bar, or the build cards together with the command bar
-  // they were opened from (one right soft key each).
   // Aiming a weapon or spell, it goes back to the building menu only.
   cancel.addEventListener("click", () => (picking ? touch.cancelAim() : touch.closeBars()));
   cancelBox.addEventListener("click", () => touch.cancelBox());
@@ -1095,7 +1082,7 @@ export function attachHud(
         if (picking && giveTo > 0) {
           pickTarget = giveTo;
           giveTo = 0;
-          if (touch.villagerTile(pickTarget)) confirmPick(); else { pickTarget = 0; touch.pressKey(OriginalKey.SOFT_RIGHT); }
+          if (touch.villagerTile(pickTarget)) confirmPick(); else { pickTarget = 0; touch.cancelAim(); }
         } else if (!picking) {
           giveTo = 0;
           giving = false;
@@ -1110,8 +1097,7 @@ export function attachHud(
         app.style.setProperty("--hud-panels-bottom", `${layout.barBottom}px`);
       }
       // The pause menu's screens leave the map (v:B 0); the menu shows over them.
-      // Resumed another way (keys) -- not while openPause() is still backing out of a selection
-      // on the map (BUG-011: that cleared the still screen and showed the original's menu).
+      // Detect a return to the map without releasing the frozen frame during pending input (BUG-011).
       if (paused && game.loopMode === 1 && !touch.busy) paused = false;
       // The still screen covers the pause menu, its prompts (Q 16) and messages (Q 21); it goes once
       // the game is back on the map or elsewhere (Quit).

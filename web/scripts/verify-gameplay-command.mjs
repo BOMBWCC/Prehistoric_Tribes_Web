@@ -30,10 +30,23 @@ game.selectionGroup = -1;
 game.mission = 7;
 game.wFlag = true;
 stepLegacyGameplayCommand(game);
+assert.equal(game.screen, 11, "a held digit must not enable Load");
+game.staticM = true;
+game.wFlag = false;
+game.actionWFlag = true;
+stepLegacyGameplayCommand(game);
 assert.equal(game.loopMode, 0);
 assert.equal(game.screen, 10);
 assert.equal(game.R, 28);
 assert.equal(game.XFlag, false);
+for (const t of [-1, 0]) {
+  game.staticM = true;
+  game.mission = 1;
+  game.tByte = t;
+  game.actionWFlag = t < 0;
+  stepLegacyGameplayCommand(game);
+  assert.equal(game.screen, t < 0 ? 11 : 10, "campaign uses its own slot");
+}
 
 // iByte===3, qByte!==3 else-branch: onExitPreparation then onI (private
 // void i() #610, offset 391 -- found missing entirely 2026-08-22).
