@@ -142,16 +142,29 @@ export class OriginalMidiPlayer {
 
   constructor(readonly resource: MidiResource, readonly contentType: string, readonly trackIndex = 0) {}
 
+  // A saved "music on" can reach the player before the browser permits playback.
+  private readonly resumeOnTap = async () => {
+    const context = this.context;
+    if (!context) return;
+    if (context.state === "suspended") {
+      try { await context.resume(); } catch { return; } // Retry on the next gesture.
+    }
+    window.removeEventListener("click", this.resumeOnTap);
+  };
+
   start(): void {
     if (this.contentType !== "audio/midi" || typeof window === "undefined") return;
     const AudioContextCtor = window.AudioContext;
     if (!AudioContextCtor) return;
+    // Opening an audio device can fail even when the browser exposes Web Audio.
+    // Keep the preference and let the next explicit playback request retry.
+    try { this.context ??= new AudioContextCtor(); } catch { return; }
+    if (this.context.state === "suspended") window.addEventListener("click", this.resumeOnTap);
     const slice = this.resource.bytes.slice(
       this.resource.offsets[this.trackIndex] ?? 0,
       (this.resource.offsets[this.trackIndex + 1] ?? this.resource.bytes.length),
     );
     const sequence = parseStandardMidi(slice);
-    this.context = this.context ?? new AudioContextCtor();
     const start = this.context.currentTime + 0.02;
     for (const note of sequence.notes) {
       const oscillator = this.context.createOscillator();
@@ -168,6 +181,7 @@ export class OriginalMidiPlayer {
   }
 
   stop(): void {
+    if (typeof window !== "undefined") window.removeEventListener("click", this.resumeOnTap);
     for (const oscillator of this.oscillators) oscillator.stop();
     this.oscillators = [];
   }

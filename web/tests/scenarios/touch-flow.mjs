@@ -49,6 +49,19 @@ async function firstSave(t) {
 
 export default [
   {
+    name: "story: tap a villager and the chief's hut, then dismiss the reply",
+    async run(t) {
+      const { a, hut } = await camp(t);
+      await tile(t, a.x, a.y);
+      t.expect.equal(await t.eval(() => T.ui().selected), a.id);
+      await tile(t, hut.x + 1, hut.y + 1);
+      await t.until(() => document.querySelector('.story-hud[data-kind="reply"]:not([hidden])'), { max: 20, chunk: 1, what: "villager reply" });
+      t.expect.equal(await t.eval(() => T.ui().selected), a.id, "still selected");
+      await tap(t, ".story-hud .story-box");
+      t.expect.equal(await t.eval(() => T.ui().selected), a.id, "dismissing a reply does not tap the map");
+    },
+  },
+  {
     name: "touch chain: change villager, order, deselect, switch buildings and return to the map",
     async run(t) {
       const { a, b, hut, store } = await camp(t);

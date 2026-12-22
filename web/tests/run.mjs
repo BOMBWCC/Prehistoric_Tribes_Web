@@ -7,7 +7,7 @@
 //   npm run scenarios -- --jobs 1     tests run side by side (default 2: the user's machine stays usable)
 //   npm run scenarios -- --bless      accept the current results as the new baselines (tests/baseline/)
 //
-// A test file in tests/scenarios/ exports an array of { name, boot?: "debug" | "real", query?, dpr?, run(t) }
+// A test file in tests/scenarios/ exports an array of { name, boot?: "debug" | "real", query?, dpr?, init?, run(t) }
 // (query: added to the page's address; dpr: the device pixel ratio, default 1).
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +45,8 @@ async function makeContext(test) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.stack ?? e.message));
-  await page.addInitScript(() => { try { localStorage.clear(); } catch { /* none */ } });
+  // Each test has a fresh context. Preserve its own preferences and saves across reloads.
+  if (test.init) await page.addInitScript(test.init);
   await page.goto(url + (test.query ?? ""));
   if (test.boot === "real") {
     await page.waitForFunction(() => document.querySelector(".start-menu")?.dataset.page === "main", null, { timeout: 60_000 });

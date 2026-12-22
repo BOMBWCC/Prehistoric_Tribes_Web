@@ -13,8 +13,8 @@ import { attachHud } from "./Hud";
 import { hdArt } from "./render/HdArt";
 import { oldArt } from "./platform/OldArt";
 import { attachMenuHud } from "./MenuHud";
-import { attachStartMenu, savedLanguage, savedMusic } from "./StartMenu";
-import { attachStoryHud } from "./StoryHud";
+import { applyStartupPreferences, attachStartMenu } from "./StartMenu";
+import { attachStoryHud, storyOwnsInput } from "./StoryHud";
 import { languageFolder, loadVillagerNames } from "./story/StoryData";
 import { loadUiTexts, translate } from "./text/UiText";
 import { PixiMap } from "./render/PixiMap";
@@ -83,9 +83,9 @@ const hud = attachHud(app, runtime, screen, touch, attachSettings(app, screen, r
 const menuHud = attachMenuHud(app, runtime, screen, touch);
 const startMenu = attachStartMenu(app, runtime, screen, clearAlerts);
 // Browser input must not navigate the hidden original menu behind the web pages or loading bar.
-const detachKeyboard = attachOriginalKeyboard(window, keys, () => runtime.game.loopMode !== 1 && !startMenu.covers());
+const detachKeyboard = attachOriginalKeyboard(window, keys, () => runtime.game.loopMode !== 1 && !startMenu.covers() && !storyOwnsInput(runtime.game));
 window.addEventListener("beforeunload", detachKeyboard, { once: true });
-const storyHud = attachStoryHud(app, runtime, screen, touch, notify);
+const storyHud = attachStoryHud(app, runtime, screen, () => refreshHud(false), notify);
 // Pinch and double-tap zoom on iOS Safari, which ignores the viewport's user-scalable=no.
 for (const type of ["gesturestart", "gesturechange", "dblclick"]) {
   document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
@@ -102,7 +102,7 @@ const originalKeys = [
 ] as const;
 
 /** The splash (user, 2026-10-17: no publisher logos, l0 / l1; round 4: the HD picture, StartMenu)
- *  stays while the resources load and the start-up questions are answered. */
+ *  stays while the resources load and saved preferences are applied. */
 async function showSplash(): Promise<void> {
   screen.splash = true;
   await new Promise((resolve) => window.setTimeout(resolve, 1200));
@@ -144,10 +144,18 @@ function tick(): void {
   if (!runtime.game.b) loop.stop();
 }
 
-let starting = false;
 // The web UI's words (ui.json), read once; the parts built once take the language's words again when it changes.
 let uiLanguage = -1;
 const uiTexts = loadUiTexts(() => languageFolder(runtime.language)).then(() => { uiLanguage = -1; });
+function refreshHud(advance: boolean): void {
+  hud.update(advance);
+  // The markers and ticks on the map show this step's state at once, not only from the next display
+  // frame (track() runs there too, for drags): what can be tapped never depends on display timing.
+  hud.track();
+  menuHud.update();
+  startMenu.update();
+}
+
 function render(): void {
   if (uiLanguage !== runtime.language) { uiLanguage = runtime.language; translate(); }
   oldArt.where = showsFrameAs();
@@ -162,19 +170,8 @@ function render(): void {
   screen.updateView();
   pixiMap.update();
   screen.compose();
-  hud.update();
-  // The markers and ticks on the map show this step's state at once, not only from the next display
-  // frame (track() runs there too, for drags): what can be tapped never depends on display timing.
-  hud.track();
-  menuHud.update();
-  startMenu.update();
+  refreshHud(true);
   storyHud.update();
-  // Start-up: the splash stays until the answered questions have led to the main menu.
-  if (starting && runtime.game.screen !== 14 && runtime.game.screen !== 16) {
-    starting = false;
-    screen.splash = false;
-    screen.frozen = false;
-  }
 }
 
 /**
@@ -216,15 +213,11 @@ async function boot(): Promise<void> {
     .initializeOriginalLoop();
   bootStatus = "running";
   refreshDebugOverlay();
-  // Keys pressed during the splash and loading never reached the original's canvas; dropping them
-  // keeps a press meant to skip the logos from confirming Q14's first language (2026-10-15). The
-  // same goes for a tap: the touch layer queued it as FIRE (2026-10-16, user: no Chinese option).
+  // Discard gestures made before the game was ready.
   keys.endTick();
   touch.cancel();
-  // The language list and "play music?" are answered from the last choice behind the splash.
-  screen.freeze();
-  starting = true;
-  touch.answerStartQuestions(savedLanguage(), savedMusic());
+  applyStartupPreferences(runtime);
+  screen.splash = false;
   loop.start();
 }
 

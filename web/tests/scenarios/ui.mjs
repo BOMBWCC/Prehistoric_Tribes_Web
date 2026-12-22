@@ -470,6 +470,8 @@ export default [
   {
     name: "a finger on someone or a building shows the ring at once, before the game's step; one ring after; gone if nothing is selected; an order shows none (BUG-085)",
     async run(t) {
+      // Wait for the renderer before stepping. A missing mover while Pixi loads is not a selection failure.
+      await t.page.waitForFunction(() => __prehistoricPixiMap.ready);
       const s = await start(t, { stock: 300 });
       const finger = (x, y, ...types) => t.eval(async ([x, y, types]) => {
         const scr = __prehistoricScreen, b = scr.element.getBoundingClientRect(), p = scr.tileToCss(x, y), k = scr.tileToCss(1, 1).x - scr.tileToCss(0, 0).x;
@@ -483,11 +485,11 @@ export default [
       let v = await near(s.id);
       await look(v.x, v.y);
       v = await near(s.id);
-      const before = await t.eval((id) => __prehistoricPixiMap.movers.get(`u${id}`).picture, s.id);
+      const before = await t.eval((id) => __prehistoricPixiMap.movers.get(`u${id}`).picture.texture.uid, s.id);
       await finger(v.x, v.y, "pointerdown");
       let n = await state();
       t.expect.ok(n.v === s.id && n.bar === 0, `the ring before the step (${JSON.stringify(n)})`);
-      t.expect.ok(await t.eval(([id, a]) => __prehistoricPixiMap.movers.get(`u${id}`).picture.texture.uid !== a, [s.id, before.texture?.uid]), "their picture has it");
+      t.expect.ok(await t.eval(([id, a]) => __prehistoricPixiMap.movers.get(`u${id}`).picture.texture.uid !== a, [s.id, before]), "their picture has it");
       await finger(v.x, v.y, "pointerup");
       t.expect.ok(await t.visible(".hud-villager"), "the panel opens on release without a game step");
       await t.step(8);

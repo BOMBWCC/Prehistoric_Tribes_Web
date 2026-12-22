@@ -1,3 +1,4 @@
+import { storyOwnsInput } from "./StoryHud";
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { OriginalKey } from "./platform/Input";
 import type { TouchControls } from "./TouchControls";
@@ -46,7 +47,7 @@ export function attachMenuHud(
   };
 
   function update(): void {
-    const offMap = game.loopMode !== 1 && !screen.frozen;
+    const offMap = game.loopMode !== 1 && !screen.frozen && !storyOwnsInput(game);
     const menu = runtime.touchMenuQ === game.screen && runtime.touchMenuRows.length > 0;
     yes.hidden = !(offMap && game.screen === 16);
     back.hidden = !(offMap && game.screen !== 0 && game.screen !== 14 && (menu || [15, 16, 19].includes(game.screen)));

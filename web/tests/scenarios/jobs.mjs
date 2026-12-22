@@ -119,7 +119,16 @@ const groupOrder = (order, cancel, active) => async (t, s) => {
 const CASES = {
   arms: groupOrder("orders.callToArms", "orders.backToWork", "callToArmsActive"),
   rally: groupOrder("orders.formUp", "orders.disband", "formUpActive"),
-  enemy: (t, s) => t.eval((id) => { const v = T.villager(id); const k = S.enemy(v.x + 4, v.y + 3); __run(500); if (k > 0) __prehistoricRuntime.denseState[1919 + k] = 0; for (const u of T.villagers()) {} __run(1); }, s.id),
+  enemy: async (t, s) => {
+    const enemy = await t.eval((id) => {
+      const v = T.villager(id);
+      return S.enemy(v.x + 4, v.y + 3);
+    }, s.id);
+    t.expect.ok(enemy > 0, "an enemy arrived");
+    // Let the game handle retreat and death. Zeroing HP after 500 ticks can free a unit ID
+    // while the enemy is still on their own building's worker list (BUG-107).
+    await t.eval(() => __run(500));
+  },
   // The real choice of a new chief, when they stand on the map (a worker at a post cannot be tapped).
   chief: async (t, s) => {
     await t.tap(".hud-sheet-close", 5).catch(() => {});

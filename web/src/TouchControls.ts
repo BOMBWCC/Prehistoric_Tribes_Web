@@ -1,3 +1,4 @@
+import { storyOwnsInput } from "./StoryHud";
 import { OriginalKey, type KeyState, type OriginalKeyName } from "./platform/Input";
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { TouchMap } from "./TouchMap";
@@ -37,8 +38,6 @@ export type TouchControls = {
   focus(tx: number, ty: number): void;
   /** Makes a DOM button hold an original key while it is pressed. */
   bindKey(button: HTMLElement, key: OriginalKeyName): void;
-  /** Presses and releases a key for the remaining story screens. */
-  pressKey(key: OriginalKeyName, ticks?: number): void;
   squad(row: 2 | 3, action: "store" | "recall"): void;
   /** A box select is being dragged (started by a long press on the map). */
   readonly boxing: boolean;
@@ -80,9 +79,6 @@ export type TouchControls = {
   setPreselectHandler(handler: (villager: number, building: number) => void): void;
   /** Closes any open bar, the build cards or a selection. */
   closeBars(): void;
-  /** Start-up (user, 2026-10-17): answers the language list (Q 14, row `language`) and the
-   *  "play music?" question (Q 16: left soft key yes, right soft key no) as they come. */
-  answerStartQuestions(language: number, music: boolean): void;
   /** Opens the original's pause menu (backing out of a selection or an open bar first). */
   openPause(): void;
   /**
@@ -333,6 +329,7 @@ export function attachTouchControls(
 
   // ---- screens other than the map: menus, dialogue, story ----
   const tapScreen = (x: number, y: number) => {
+    if (storyOwnsInput(game) || game.screen === 22 || game.screen === 23) return;
     // The soft keys' corner icons are covered (WideScreen.menuFrame); the HUD's ✓ / ✗ replace them.
     // The main menu keeps only PLAY and HELP (user, 2026-10-17).
     const rows = game.screen === 0 ? runtime.touchMenuRows.slice(0, 2) : runtime.touchMenuRows;
@@ -345,7 +342,7 @@ export function attachTouchControls(
       if (best >= 0) run(pickRow(best));
       return;
     }
-    run(tapKey(OriginalKey.FIRE)); // dialogue and story pages: next
+    run(tapKey(OriginalKey.FIRE)); // remaining legacy pages
   };
 
   /** A tap on menu row `index`: the highlight (f.Z:I) goes straight there -- UP / DOWN only step it
@@ -724,28 +721,9 @@ export function attachTouchControls(
       if (preselected) preselect(0, 0);
       afterInput(() => { if (closeToMap()) refresh(); });
     },
-    answerStartQuestions(language: number, music: boolean) {
-      run((function* () {
-        // The list ignores keys for its first ticks (f.n:Z): wait for its rows, then pick.
-        for (let i = 0; i < 100 && !(game.screen === 14 && runtime.touchMenuQ === 14); i += 1) yield;
-        for (let i = 0; i < 6; i += 1) yield;
-        yield* navigate(() => game.Z, language, OriginalKey.UP, OriginalKey.DOWN, true);
-        for (let i = 0; i < 100 && game.screen !== 16; i += 1) yield;
-        for (let i = 0; i < 6; i += 1) yield;
-        yield* tapKey(music ? OriginalKey.SOFT_LEFT : OriginalKey.SOFT_RIGHT);
-      })());
-    },
     cancelBox,
     footprint: () => map.footprint(),
     place() { map.place(); refresh(); },
-    pressKey(key: OriginalKeyName, ticks = 1) {
-      run((function* () {
-        keys.press(key);
-        for (let i = 0; i < ticks; i += 1) yield;
-        keys.release(key);
-        yield;
-      })());
-    },
     command(codes: readonly number[]) {
       afterInput(() => { if (closeToMap()) activateCommand(codes); });
     },

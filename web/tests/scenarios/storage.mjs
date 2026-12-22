@@ -53,8 +53,16 @@ export default [
     boot: "real",
     async run(t) {
       await t.page.addInitScript(MODES[mode]);
-      await t.page.reload();
-      await t.page.waitForFunction(() => document.querySelector(".start-menu")?.dataset.page === "main", null, { timeout: 60_000 });
+      const defaults = async () => {
+        await t.page.reload();
+        await t.page.waitForSelector('.start-menu[data-page="main"]', { timeout: 15000 });
+        t.expect.deepEqual(await t.eval(() => [__prehistoricRuntime.language, __prehistoricRuntime.game.eByte]), [0, 0]);
+      };
+      await defaults();
+      await t.page.locator(".start-round").first().tap();
+      await t.page.locator(".start-round").last().tap();
+      t.expect.deepEqual(await t.eval(() => [__prehistoricRuntime.language, __prehistoricRuntime.game.eByte]), [5, 2]);
+      await defaults();
     },
   })),
   {

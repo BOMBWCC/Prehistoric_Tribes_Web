@@ -14,36 +14,73 @@ async function playThroughStory(t, max = 160) { // the cave scenes play for abou
   throw new Error(`still in the story after ${max} taps (texts ${records.join(",")})`);
 }
 
-/** The countdown after a result runs to the outcome page (Q 24, `record`: 56 lost, 57 won), then
- *  taps go through the score to `last` ("menu": the start menu, "again": play again? -> yes -> map). */
+async function capture(t, name) {
+  if (!process.env.STORY_SHOTS) return;
+  await t.page.addStyleTag({ content: "pre[aria-label] { display:none }" });
+  await t.eval(() => Promise.all([...document.querySelectorAll(".story-hud img")].map(img => img.decode())));
+  await t.page.screenshot({ path: `${process.env.STORY_SHOTS}/${name}.png`, animations: "disabled" });
+}
+
+async function watchKeys(t) {
+  await t.eval(() => {
+    const input = __prehistoricRuntime.input;
+    const press = input.press.bind(input);
+    window.storyKeys = [];
+    input.press = key => { window.storyKeys.push(key); return press(key); };
+  });
+}
+
+/** One tap per page, no game ticks or retries between the tap and the next screen. */
 async function outcome(t, record, last) {
-  const kind = () => t.page.evaluate(() => { const h = document.querySelector(".story-hud"); return h.hidden ? "" : h.dataset.kind; });
-  const tapUntil = async (want) => {
-    for (let i = 0; i < 40 && (await kind()) !== want; i += 1) {
-      // The pages ignore a second tap within 300 ms (StoryHud's TAP_GAP_MS): wait like a player.
-      if (await kind()) { await t.page.evaluate(() => document.querySelector(".story-hud").click()); await t.page.waitForTimeout(350); }
-      await t.step(10);
-    }
-    t.expect.equal(await kind(), want, `the ${want} page`);
-  };
-  await t.until(() => window.__prehistoricRuntime.game.screen === 24, { max: 3000, chunk: 50, what: "the outcome screen" });
-  t.expect.equal(await t.eval(() => window.__prehistoricRuntime.game.vInt), record, "the outcome's words");
-  await tapUntil("outcome");
+  const kind = () => t.eval(() => { const h = document.querySelector(".story-hud"); return h.hidden ? "" : h.dataset.kind; });
+  await t.until(() => __prehistoricRuntime.game.screen === 24, { max: 3000, chunk: 50, what: "the outcome screen" });
+  await watchKeys(t);
+  t.expect.equal(await t.eval(() => __prehistoricRuntime.game.vInt), record, "the outcome's words");
+  t.expect.equal(await kind(), "outcome");
   t.expect.ok(await t.visible(".end-picture"), "the end picture");
-  await tapUntil("score");
+  await capture(t, "result-" + record);
+  const layer = t.page.locator(".story-hud");
+  await layer.tap();
+  t.expect.equal(await kind(), "score", "one tap shows the score immediately");
+  await t.eval(() => document.querySelector(".story-hud").click());
+  t.expect.equal(await kind(), "score", "a double tap cannot skip the score");
   t.expect.equal(await t.eval(() => document.querySelectorAll(".end-row:not(.head)").length), 6, "six score rows");
-  if (last === "menu") {
-    for (let i = 0; i < 40 && (await t.eval(() => window.__prehistoricRuntime.game.screen)) !== 0; i += 1) {
-      // The pages ignore a second tap within 300 ms (StoryHud's TAP_GAP_MS): wait like a player.
-      if (await kind()) { await t.page.evaluate(() => document.querySelector(".story-hud").click()); await t.page.waitForTimeout(350); }
-      await t.step(10);
-    }
-    t.expect.equal(await t.eval(() => window.__prehistoricRuntime.game.screen), 0, "back to the main menu");
+  await t.page.keyboard.press("Enter");
+  await t.step(5);
+  t.expect.equal(await kind(), "score", "the old menu cannot advance behind the score");
+  await capture(t, "score-" + record);
+  await t.page.waitForTimeout(350);
+  await layer.tap();
+  if (last === "yes" || last === "no") {
+    t.expect.equal(await kind(), "again");
+    await t.eval(() => document.querySelector(".end-again button").click());
+    t.expect.equal(await kind(), "again", "a stray second tap cannot restart");
+    await capture(t, "again-" + last);
+    await t.page.waitForTimeout(350);
+    await t.page.locator(`.end-again button[data-ui-label="a11y.${last}"]`).tap();
+  }
+  if (last === "campaign") {
+    t.expect.equal(await t.eval(() => __prehistoricRuntime.game.mission), 3);
+    t.expect.equal(await t.eval(() => __prehistoricRuntime.game.screen), 23);
+    const saved = await t.eval(() => __prehistoricRuntime.progressStore.load());
+    t.expect.deepEqual([saved.r, saved.s], [2, 2], "next chapter unlocked and saved for Continue");
+    await t.until(() => !!document.querySelector('.story-hud[data-kind="story"]:not([hidden])'), { max: 100, chunk: 1, what: "next mission opening" });
+    t.expect.deepEqual(await t.eval(() => window.storyKeys), []);
     return;
   }
-  await tapUntil("again");
-  await t.page.evaluate(() => document.querySelector('.end-again button[data-ui-label="a11y.yes"]').click());
-  await t.until(() => window.__prehistoricRuntime.game.loopMode === 1, { max: 600, chunk: 10, what: "the map again" });
+  if (last === "yes") {
+    t.expect.equal(await t.eval(() => __prehistoricRuntime.game.screen), 22, "start loading once");
+    await t.until(() => __prehistoricRuntime.game.loopMode === 1, { max: 600, chunk: 10, what: "the map again" });
+    t.expect.equal(await t.eval(() => __prehistoricRuntime.game.mission), 11);
+    t.expect.ok(await t.eval(() => T.villagers().length > 0), "new tribe");
+  } else {
+    t.expect.equal(await t.eval(() => __prehistoricRuntime.game.screen), 0, "back to the main menu");
+    t.expect.ok(await t.visible('.start-menu[data-page="main"]'), "the main menu appears immediately");
+    await t.step(5);
+    t.expect.ok(await t.visible('.start-menu[data-page="main"]'));
+  }
+  t.expect.equal(await kind(), "");
+  t.expect.deepEqual(await t.eval(() => window.storyKeys), [], "no simulated keys");
 }
 
 export default [
@@ -110,6 +147,15 @@ export default [
       t.expect.equal(during.segment, "kitchen-built", "the kitchen's words");
       t.expect.ok(during.words.length > 0, "a page shows");
       t.expect.equal(during.frame, before.frame, "the world waits");
+      const activePage = await t.eval(() => {
+        const layer = document.querySelector(".story-hud");
+        layer.click();
+        layer.click();
+        return [...layer.querySelectorAll(".story-dots span")].findIndex(dot => dot.classList.contains("on"));
+      });
+      t.expect.equal(activePage, 1, "a double tap turns just one page");
+      await capture(t, "dialogue");
+      await t.page.waitForTimeout(350);
       for (let i = 0; i < 20 && (await t.visible(".story-hud")); i += 1) {
         await t.page.evaluate(() => document.querySelector(".story-hud").click());
         await t.page.waitForTimeout(350);
@@ -237,6 +283,14 @@ export default [
     },
   },
   {
+    name: "win: campaign victory advances to the next mission",
+    async run(t) {
+      // Start on the last tick of the campaign win countdown. S.win() is for custom games.
+      await t.eval(() => { S.enter(2); S.step(3); __prehistoricRuntime.game.uByte = 40; });
+      await outcome(t, 57, "campaign");
+    },
+  },
+  {
     name: "win: the enemy force gone -> the won picture, the score, the main menu",
     async run(t) {
       await t.eval(() => { S.enter(11); S.step(3); S.win(); });
@@ -247,7 +301,43 @@ export default [
     name: "lose: nobody of ours left -> the lost picture, the score, play again -> the map",
     async run(t) {
       await t.eval(() => { S.enter(11); S.step(3); S.lose(); });
-      await outcome(t, 56, "again");
+      await outcome(t, 56, "yes");
+    },
+  },
+  {
+    name: "lose: decline another game and return to the main menu",
+    async run(t) {
+      await t.eval(() => { S.enter(11); S.step(3); S.lose(); });
+      await outcome(t, 56, "no");
+    },
+  },
+  {
+    name: "story: a villager reply leaves the map running and closes on tap or timeout",
+    async run(t) {
+      const id = await t.eval(() => {
+        S.enter(11); S.step(5);
+        return T.villagers().find(v => v.age >= 14 && v.id !== T.ui().chief).id;
+      });
+      await watchKeys(t);
+      const reply = async () => {
+        await t.eval(id => __prehistoricRuntime.beginEntityAction(10, id, 0), id);
+        await t.until(() => document.querySelector('.story-hud[data-kind="reply"]:not([hidden])'), { max: 20, chunk: 1, what: "villager reply" });
+        t.expect.ok(await t.eval(() => document.querySelector(".story-hud .story-text").textContent.length > 0));
+        t.expect.ok(await t.eval(() => T.ui().onMap), "the map is live as soon as the reply appears");
+      };
+      await reply();
+      await capture(t, "reply");
+      const frame = await t.eval(() => T.ui().frame);
+      await t.step();
+      t.expect.ok(await t.eval(() => T.ui().frame) > frame, "the world advances");
+      await t.page.locator(".story-hud .story-box").tap();
+      t.expect.ok(!(await t.visible(".story-hud")));
+      await reply();
+      await t.step(49);
+      t.expect.ok(await t.visible(".story-hud"));
+      await t.step();
+      t.expect.ok(!(await t.visible(".story-hud")));
+      t.expect.deepEqual(await t.eval(() => window.storyKeys), []);
     },
   },
 ];

@@ -19,7 +19,9 @@
 ## 触屏操作
 
 - 开始菜单由 `web/src/StartMenu.ts` 处理。从主菜单到开局，`beginGame` 直接执行所选菜单项，停在画面 22，后续由游戏循环加载。新战役遇到旧版已解锁章节列表时选择首章，默认开教程（BUG-098）。战役的“继续”要区分章节进度和局内存档，首次开局也要保存正确的难度和教程设置（BUG-099）。
-- 回到主菜单要清理旧局消息（BUG-100）。启动图和开始菜单覆盖期间，浏览器按键不能操纵底下的旧菜单。启动语言和声音目前还由 `TouchControls.answerStartQuestions` 处理。
+- 回到主菜单要清理旧局消息（BUG-100）。启动图和开始菜单覆盖期间，浏览器按键不能操纵底下的旧菜单（BUG-101）。
+- 正常启动在 `initializeOriginalLoop` 后、首个游戏步前调用 `applyStartupPreferences`。调试启动保留原始入口。语言读 `pt.language`，音乐读 `pt.music`，默认英文静音。主菜单和局内设置统一通过 `toggleOption` 保存音乐。测试刷新偏好时使用真实启动，每条场景自带独立存储（BUG-102 至 104）。
+- [StoryHud](../web/src/StoryHud.ts)负责剧情、回话和结算。剧情暂停世界，在最后一页后的游戏步恢复镜头。村民回话先取文字，再确认并恢复地图（BUG-105）。结算根据画面 15 的 `mByte === -1` 和 `vInt === 71` 识别分数页，不能等旧画面的文字刷新（BUG-106）。翻页和重开选项共用 300 毫秒防连点间隔。切换界面用 `refreshHud(false)`，重开地图仍由游戏循环加载。
 - `web/src/TouchControls.ts` 识别点按、拖动和框选。`web/src/TouchMap.ts` 按村民编号和地图格下令。`web/src/Hud.ts` 负责面板、拖放反馈和确认。
 - 选择武器或对人施法时，`barMode` 与放建筑时一样都是 3。只有需要选地块时才创建 `preview`。否则，点屏幕正中的村民可能被当成拖动放置格。调试工具 `S.look` 也要遵守这个条件。
 - 仓库发武器以松手位置为准。选中圈只负责提示。手指从面板向上拖时经过地图下沿，视野应保持稳定。向下回拖至少 10 个 CSS 像素后，下沿才允许向下滚动。
@@ -36,6 +38,8 @@
 在仓库根目录运行。场景测试使用本机 Chrome，完整手测清单见 [test-cases.md](../web/tests/test-cases.md)。
 
 ```sh
+npm --prefix web run scenarios -- "story:" "win:" "lose:" "campaign: the opening"
+npm --prefix web run scenarios -- boot.mjs storage
 npm --prefix web run scenarios -- start.mjs "start menu:" "campaign: the opening" "custom:"
 npm --prefix web run scenarios -- touch-flow storage "squads:"
 npm --prefix web run scenarios -- "close timing" "pause timing" "game menu:" "several villagers:" "storage:"

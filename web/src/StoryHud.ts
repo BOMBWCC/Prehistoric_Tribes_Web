@@ -1,11 +1,9 @@
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
-import { OriginalKey } from "./platform/Input";
 import { capitalise, messageKey, missionKey, setLabel, ui } from "./text/UiText";
 import { legacyDialogueSpeaker, legacyStoryTitle } from "./ui/LegacyFrameCommandChanged";
 import { ZH_LANGUAGE } from "./text/LegacyZhText";
 import { languageFolder, loadStoryTexts, storyKey, type StoryStep, type StoryTexts } from "./story/StoryData";
 import { sceneElement, STORY_SCENES, type StoryScene } from "./story/StoryScenes";
-import type { TouchControls } from "./TouchControls";
 import { ANIMAL_X, ANIMAL_Y, BLD_KIND, BLD_X, BLD_Y, UNIT_HP, UNIT_PORTRAIT, UNIT_X, UNIT_Y } from "./core/DenseLayout";
 import { T_BUILDING } from "./core/DataTables";
 import type { WideScreen } from "./WideScreen";
@@ -34,12 +32,24 @@ import type { WideScreen } from "./WideScreen";
 
 const ART = "hd/story/";
 type Kind = "outcome" | "score" | "again";
-const SCORE_TEXT = 71 + 234; // d0 234: the score's row names (the page that shows them)
 const WON = 57;
 const AGAIN = 58;
 const TAP_GAP_MS = 300; // a double tap does not skip a page
 const LEAVE_WAIT_MS = 400; // how long a finished story's last screen waits for the next story
 const LEAVE_FADE_MS = 300;
+
+// Read the transition itself. The legacy renderer's text record still belongs to the last page
+// until the next tick. Other Q 15 pages (help) and Q 16 prompts keep their own controls.
+function endKind(game: LegacyRuntimeState["game"]): Kind | null {
+  if (game.screen === 24) return "outcome";
+  if (game.screen === 15 && game.mByte === -1 && game.vInt === 71) return "score";
+  if (game.screen === 16 && game.vInt === AGAIN) return "again";
+  return null;
+}
+
+export function storyOwnsInput(game: LegacyRuntimeState["game"]): boolean {
+  return game.loopMode !== 1 && (game.screen === 17 || game.screen === 18 || game.screen === 20 || endKind(game) !== null);
+}
 
 /** A segment's steps with its `next` segments put in their place. */
 function expand(story: Record<string, StoryStep[]>, key: string, seen = new Set<string>()): StoryStep[] {
@@ -52,7 +62,7 @@ export function attachStoryHud(
   app: HTMLElement,
   runtime: LegacyRuntimeState,
   screen: WideScreen,
-  touch: TouchControls,
+  refreshHud: () => void,
   notify: (text: string, icon?: string, alert?: boolean, x?: number, y?: number) => void,
 ): { update(): void; step(): boolean; covers(): boolean } {
   const game = runtime.game;
@@ -83,10 +93,7 @@ export function attachStoryHud(
   /** Where the original's scene 8 put the camera's middle during this story (null: it did not). */
   let look: { x: number; y: number } | null = null;
   let lastTap = -Infinity;
-  // The end pages and a villager speaking answer the original's prompt with FIRE.
   let shown = "";
-  let pendingFire = false;
-  let reply = "";
   let replyTicks = 0;
   const REPLY_TICKS = 50; // about 6 s: a villager's words close by themselves after this, or at a tap
 
@@ -259,14 +266,26 @@ export function attachStoryHud(
     postLook();
   }
 
-  const next = () => {
+  function acceptTap(): boolean {
     const now = performance.now();
-    if (now - lastTap < TAP_GAP_MS) return;
+    if (layer.hidden || now - lastTap < TAP_GAP_MS) return false;
     lastTap = now;
+    return true;
+  }
+
+  function advanceEnd(kind: Kind, confirm: boolean): void {
+    if (game.loopMode === 1 || screen.frozen || endKind(game) !== kind || !acceptTap()) return;
+    // Use the game's result, progress and restart branches once. Loading stays on the game loop.
+    if (confirm) runtime.stepDefaultAo();
+    else runtime.stepDefaultAn();
+    refreshHud();
+    update();
+  }
+
+  const next = () => {
     const kind = layer.dataset.kind;
-    if (kind === "reply") return;
-    if (kind === "outcome" || kind === "score") { pendingFire = true; return; }
-    if (kind === "again" || waiting) return; // YES / NO only; a scene plays on
+    if (kind === "outcome" || kind === "score") return advanceEnd(kind, true);
+    if (kind === "again" || kind === "reply" || waiting || !holding() || !acceptTap()) return;
     const step = steps[index];
     if (step && "pages" in step && page < step.pages.length - 1) {
       page += 1;
@@ -305,18 +324,21 @@ export function attachStoryHud(
       layer.append(box);
       return;
     }
-    // "play again?": the question and the menus' word pictures; YES is the left soft key.
+    // "play again?": only the two buttons can answer.
     const art = runtime.language === ZH_LANGUAGE ? "cn" : "en";
     layer.insertAdjacentHTML("beforeend", '<img class="end-logo" src="hd/menu/logo.webp" alt="">');
     const column = document.createElement("div");
     column.className = "end-again";
     column.append(text("story-text", ui("end.again")));
-    for (const [word, key] of [["yes", OriginalKey.SOFT_LEFT], ["no", OriginalKey.SOFT_RIGHT]] as const) {
+    for (const word of ["yes", "no"]) {
       const button = document.createElement("button");
       button.type = "button";
       setLabel(button, word === "yes" ? "a11y.yes" : "a11y.no");
       button.innerHTML = `<img src="hd/menu/words/${art}/${word}.webp" alt="">`;
-      button.addEventListener("click", (event) => { event.stopPropagation(); touch.pressKey(key); });
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (layer.contains(button)) advanceEnd("again", word === "yes");
+      });
       column.append(button);
     }
     layer.append(column);
@@ -329,7 +351,7 @@ export function attachStoryHud(
     // The chief and the shaman by their title (speakers.json), anyone else by their own name.
     const name = speaker.name === 104 || speaker.name === 105 ? texts?.names[speaker.name === 104 ? "chief" : "shaman"] ?? "" : capitalise(runtime.unitNames[speaker.am] ?? "");
     const element = box(face, name, [ui(messageKey(runtime.shownTextRecord))], 0);
-    element.addEventListener("click", () => { layer.hidden = true; });
+    element.addEventListener("click", () => { replyTicks = 0; layer.hidden = true; });
     layer.innerHTML = "";
     layer.append(element);
     layer.dataset.kind = "reply";
@@ -338,7 +360,6 @@ export function attachStoryHud(
   }
 
   function update(): void {
-    if (pendingFire && !game.nFlag) { pendingFire = false; touch.pressKey(OriginalKey.FIRE); }
     const folder = languageFolder(runtime.language);
     if (textsFolder !== folder) {
       textsFolder = folder;
@@ -346,11 +367,7 @@ export function attachStoryHud(
       void loadStoryTexts(folder).then((loaded) => { if (textsFolder === folder) texts = loaded; });
     }
     const offMap = game.loopMode !== 1 && !screen.frozen;
-    const end: Kind | null = !offMap ? null
-      : game.screen === 24 ? "outcome"
-      : game.screen === 15 && runtime.shownTextRecord === SCORE_TEXT ? "score"
-      : game.screen === 16 && game.vInt === AGAIN ? "again"
-      : null;
+    const end = offMap ? endKind(game) : null;
     if (end) {
       layer.hidden = false;
       layer.dataset.kind = end;
@@ -366,11 +383,14 @@ export function attachStoryHud(
       return;
     }
     if (offMap && game.screen === 20 && game.resourceSectionW === game.vInt) {
-      const key = `${game.vInt}:${runtime.shownTextRecord}:${game.am}:${runtime.language}`;
-      if (key !== reply) { reply = key; showReply(); pendingFire = true; }
+      // Read the speaker and words before confirming. Q 20 -> 28 restores the map and selection.
+      showReply();
+      runtime.stepDefaultAo();
+      runtime.stepDefaultAd();
+      refreshHud();
       return;
     }
-    if (game.screen !== 20) reply = "";
+    if (game.loopMode !== 1) replyTicks = 0;
     if (layer.dataset.kind !== "reply" || replyTicks <= 0) layer.hidden = true;
   }
 

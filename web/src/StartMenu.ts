@@ -1,7 +1,7 @@
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { ui } from "./text/UiText";
 import { ZH_LANGUAGE } from "./text/LegacyZhText";
-import { stepAs } from "./ui/UiRuntime";
+import { savedMusic, toggleOption } from "./Settings";
 import { hdArt } from "./render/HdArt";
 import type { WideScreen } from "./WideScreen";
 
@@ -21,13 +21,11 @@ import type { WideScreen } from "./WideScreen";
  *   is so quick it feels abrupt) and until every HD picture is loaded (BUG-057, user 2026-11-03:
  *   none fetched while playing); they start loading with the splash, the game only after them.
  *
- * The start-up's language list and "play music?" are still answered from the last choice
- * (TouchControls.answerStartQuestions) while the splash is shown.
+ * Startup preferences are applied before the first game tick.
  */
 
 const ART = "hd/menu/";
 const LANGUAGE_KEY = "pt.language";
-const MUSIC_KEY = "pt.music";
 /** One row per language: the stored code, the art folder (flag-<art>.webp, words/<art>/), and the
  *  original's language list row. Adding a language is a row here plus its pictures. */
 const LANGUAGES = [
@@ -45,13 +43,15 @@ const MAP_COLOURS = ["#257479", "#938412", "#449415", "#449515", "#469514"];
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* not kept */ } };
 
-/** The original's language list row of the saved language (English the first time). */
-export function savedLanguage(): number {
-  return (LANGUAGES.find((l) => l.code === read(LANGUAGE_KEY)) ?? LANGUAGES[0]).row;
-}
-
-export function savedMusic(): boolean {
-  return read(MUSIC_KEY) === "on";
+/** After initializeOriginalLoop, confirm the saved language (Q 14) and music (Q 16)
+ *  directly so the first game tick starts on the main menu. */
+export function applyStartupPreferences(runtime: LegacyRuntimeState): void {
+  const code = read(LANGUAGE_KEY);
+  runtime.game.Z = (LANGUAGES.find((l) => l.code === code) ?? LANGUAGES[0]).row;
+  runtime.stepDefaultAo();
+  runtime.game.Z = 0;
+  if (savedMusic()) runtime.stepDefaultAo();
+  else runtime.stepDefaultAn();
 }
 
 type Page = "splash" | "main" | "mode" | "question" | "difficulty" | "maps" | "about" | "loading";
@@ -140,12 +140,7 @@ export function attachStartMenu(
   };
 
   const toggleMusic = () => {
-    // f.as() for the OPTIONS row MUSIC (Z = 1), with the menu cursor it reads set for it.
-    const cursor = game.Z;
-    game.Z = 1;
-    stepAs(runtime);
-    game.Z = cursor;
-    write(MUSIC_KEY, game.eByte !== 0 ? "on" : "off");
+    toggleOption(runtime, 1);
     show(page!);
   };
   const nextLanguage = () => {

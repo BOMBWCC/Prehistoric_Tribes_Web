@@ -8,7 +8,7 @@ import type { WideScreen } from "./WideScreen";
  * at the top right (Hud.ts) while the game is paused:
  *
  * - music and hints: the original OPTIONS screen's two switches, flipped by its own f.as()
- *   (music e:B 0 / 2, hints l:I 0 / 1), then saved like leaving that screen (e(0));
+ *   (music e:B 0 / 2, hints l:I 0 / 1), then saved by toggleOption;
  * - head info: the original command bar's INFO switch f.aq:B -- which villagers show their health
  *   bar and skill badge (0 all, 1 the selected or pointed-at one, 2 none: the original's start
  *   value; a hurt villager's bar shows anyway);
@@ -17,6 +17,22 @@ import type { WideScreen } from "./WideScreen";
  */
 
 const ZOOM_KEY = "pt.zoomOut";
+const MUSIC_KEY = "pt.music";
+
+export function savedMusic(): boolean {
+  try { return localStorage.getItem(MUSIC_KEY) === "on"; } catch { return false; }
+}
+
+/** Both menus use the same options and persistence. Only hints are in the progress record. */
+export function toggleOption(runtime: LegacyRuntimeState, row: 1 | 3): void {
+  const game = runtime.game;
+  const cursor = game.Z;
+  game.Z = row;
+  try { stepAs(runtime); } finally { game.Z = cursor; }
+  if (row === 1) {
+    try { localStorage.setItem(MUSIC_KEY, game.eByte ? "on" : "off"); } catch { /* Session only. */ }
+  } else runtime.saveOriginalResourceAction(0);
+}
 
 function readZoom(): number {
   try {
@@ -62,16 +78,8 @@ export function attachSettings(app: HTMLElement, screen: WideScreen, runtime: Le
   const hints = form.elements.namedItem("hints") as HTMLInputElement;
   const info = form.elements.namedItem("info") as HTMLSelectElement;
 
-  /** f.as() for OPTIONS row `row` (1 music, 3 hints), with the menu cursor it reads set for it. */
-  const toggle = (row: number) => {
-    const cursor = game.Z;
-    game.Z = row;
-    stepAs(runtime);
-    game.Z = cursor;
-    runtime.saveOriginalResourceAction(0);
-  };
-  music.addEventListener("change", () => { if (music.checked !== (game.eByte !== 0)) toggle(1); });
-  hints.addEventListener("change", () => { if (hints.checked !== (game.lInt !== 0)) toggle(3); });
+  music.addEventListener("change", () => { if (music.checked !== (game.eByte !== 0)) toggleOption(runtime, 1); });
+  hints.addEventListener("change", () => { if (hints.checked !== (game.lInt !== 0)) toggleOption(runtime, 3); });
   info.addEventListener("change", () => { game.frameLayoutAq = Number(info.value); });
 
   const show = () => {
