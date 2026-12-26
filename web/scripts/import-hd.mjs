@@ -25,6 +25,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { writeMapPreviews } from "./map-previews.mjs";
 import { convertAll } from "./hd-webp.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
@@ -122,8 +123,8 @@ for (const dir of ["hud/processed", "hud/hats/processed", "panels/processed", "h
 }
 // The round-4 start-up and menus (design/menu/processed, folders kept); the opaque backgrounds as JPEG.
 const menu = path.join(design, "menu/processed");
-// The map cards are the small WebP (design/menu/processed/maps/*.webp); the same-named PNGs are the sources.
-for (const f of fs.readdirSync(menu, { recursive: true }).filter((f) => (f.endsWith(".png") && !f.startsWith("maps/")) || f.endsWith(".webp"))) {
+writeMapPreviews(path.join(menu, "maps"), path.join(out, "menu/maps"));
+for (const f of fs.readdirSync(menu, { recursive: true }).filter((f) => !f.startsWith("maps/") && /\.(png|webp)$/.test(f))) {
   if (!/^bg-/.test(f)) { copy(path.join(menu, f), `menu/${f}`); continue; }
   execFileSync("magick", [path.join(menu, f), "-quality", "85", path.join(out, "menu", f.replace(/\.png$/, ".jpg"))]);
 }

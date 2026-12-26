@@ -487,17 +487,20 @@ export function stepLegacyAp(input: LegacyApInput): void {
   // Offsets 313..371, K:Z set (the chief-succession prompt, b.t()): enter
   // unit-pick mode. CORRECTED 2026-09-23: offsets 357..368 set b:[Z][4] and
   // call Z(); nothing here clears K:Z (the port used to, via onReset).
-  if (state.KFlag) {
-    input.onOReset?.();
-    input.onFinalize?.();
-    input.onRelease?.(-1);
-    input.onPReset?.();
-    input.onSelection?.([true, false, false, false, true, false, false, false, false]);
-    state.w = 2;
-    input.onFlag4?.();
-    input.onZ?.();
-    input.onAj?.();
-  }
+  if (state.KFlag) enterChiefSelection(input);
+}
+
+/** Touch play enters this same picker directly, without a Q=20 dialogue. */
+export function enterChiefSelection(input: LegacyApInput): void {
+  input.onOReset?.();
+  input.onFinalize?.();
+  input.onRelease?.(-1);
+  input.onPReset?.();
+  input.onSelection?.([true, false, false, false, true, false, false, false, false]);
+  input.state.w = 2;
+  input.onFlag4?.();
+  input.onZ?.();
+  input.onAj?.();
 }
 
 export type LegacyAqState = {

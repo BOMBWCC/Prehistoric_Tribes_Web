@@ -171,4 +171,36 @@ function probed(setup) {
   assert.deepEqual(log, []);
 }
 
+// Web: continuing a harvest in reach keeps both branches of the original cycle timing.
+for (const scenario of ["tree", "rock", "pending", "active", "midcycle", "retarget", "depleted", "order", "leave", "empty", "far", "moving", "enemy"]) {
+  const { log } = probed(i => {
+    const id = scenario === "enemy" ? 51 : 2;
+    i.entityId = id;
+    const e = i.state;
+    e[id] = 3; e[101 + id] = 9;
+    e[3131 + id] = 2; e[3232 + id] = 10;
+    e[2929 + id] = 21; e[1111 + id] = 0x20;
+    e[2828 + id] = scenario === "rock" ? 14 : 11;
+    e[1414 + id] = 18;
+    e[3636 + id] = scenario === "empty" ? 0 : 2;
+    if (scenario === "pending") e[808 + id] = 8;
+    if (scenario === "moving") e[202 + id] = 5;
+    if (scenario === "order") e[6161 + id] = 1;
+    i.z.value = 14;
+    i.bValue = 1;
+    i.onOccupancy = () => scenario === "far" ? 24 : 14;
+    i.readCell = () => scenario === "depleted" ? 0 : scenario === "rock" ? -125 : -124;
+    i.onEntityProbe = () => {
+      if (scenario !== "active") e[2929 + id] = 9;
+      if (scenario === "midcycle") e[3030 + id] = 1;
+      if (scenario === "retarget") e[3232 + id] = 9;
+      if (scenario === "leave") e[2828 + id] = 21;
+      return true;
+    };
+  });
+  if (scenario === "pending") assert.deepEqual(log, [], scenario);
+  else if (scenario === "tree" || scenario === "rock") assert.deepEqual(log, [["i", 14]], scenario);
+  else assert.deepEqual(log[0], ["p"], scenario);
+}
+
 console.log("b.y() entity follow-up OK");

@@ -77,14 +77,19 @@ let shade: HTMLCanvasElement | null = null;
  *  icons at once instead of one by one (BUG-023). */
 const uiPictures: HTMLImageElement[] = [];
 
-/** The picture at `path`, or null while it loads (it is requested on the first call). */
-function picture(path: string): HTMLImageElement | null {
+/** The same image node is used by the preload queue and by the renderer. */
+function requestPicture(path: string): HTMLImageElement {
   let image = images.get(path);
   if (!image) {
     image = new Image();
     image.src = BASE + path;
     images.set(path, image);
   }
+  return image;
+}
+
+function picture(path: string): HTMLImageElement | null {
+  const image = requestPicture(path);
   return image.complete && image.naturalWidth > 0 ? image : null;
 }
 
@@ -180,11 +185,21 @@ export const hdArt = {
     return loading;
   },
 
+  /** A given map card has one image shared with the full preload pass. */
+  menuPreview(n: number): HTMLImageElement {
+    const path = `menu/maps/map-${n}.webp`;
+    const image = requestPicture(path);
+    image.addEventListener("error", () => { image.hidden = true; });
+    image.addEventListener("load", () => { image.hidden = false; });
+    void image.decode().catch(() => { /* The numbered card still works without its preview. */ });
+    return image;
+  },
+
   /**
    * Every picture of hd/files.json (scripts/hd-files.mjs) loaded, `onProgress` told the share done
    * (BUG-057, user 2026-11-03: all pictures before the game, none fetched while playing). The map's
-   * are kept here as picture() keeps them; the story's and the menus' (shown by <img>) are only
-   * fetched into the browser's cache. Once; later calls wait for the same load.
+   * images and custom previews are kept. Other menus and stories use the browser cache.
+   * Later calls wait for the same load.
    */
   preloadAll(onProgress?: (done: number) => void): Promise<void> {
     preloading ??= (async () => {
@@ -195,7 +210,7 @@ export const hdArt = {
       let done = 0;
       // All at once (GitHub Pages is HTTP/2); the bar goes by the bytes, the big ones are the wait.
       await Promise.all(files.map(([path, bytes]) => new Promise<void>((resolve) => {
-        const kept = /^(story|menu|cave)\//.test(path) ? null : (picture(path), images.get(path)!);
+        const kept = /^(story|menu|cave)\//.test(path) ? images.get(path) : requestPicture(path);
         const image = kept ?? new Image();
         if (!kept) image.src = BASE + path;
         const finish = () => { done += bytes; preloadShare = done / total; onProgress?.(preloadShare); resolve(); };

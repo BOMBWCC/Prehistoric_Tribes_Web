@@ -9,9 +9,8 @@ import type { WideScreen } from "./WideScreen";
  *
  * - music and hints: the original OPTIONS screen's two switches, flipped by its own f.as()
  *   (music e:B 0 / 2, hints l:I 0 / 1), then saved by toggleOption;
- * - head info: the original command bar's INFO switch f.aq:B -- which villagers show their health
- *   bar and skill badge (0 all, 1 the selected or pointed-at one, 2 none: the original's start
- *   value; a hurt villager's bar shows anyway);
+ * - head info: f.aq:B controls job icons. Selected and low-health villagers
+ *   still show their health bars in all three modes;
  * - view size: each step is a whole number of device pixels per game pixel; a pinch on the map
  *   (2026-10-29) zooms between the steps until the slider is moved again.
  */
@@ -42,13 +41,25 @@ function readZoom(): number {
   }
 }
 
+// Draw the same three layered emblems in Settings and its illustrated help.
+export const overheadIcons = [
+  ["settings.overheadAll", "cmd-villagers"],
+  ["settings.overheadSelected", "pt-man", "selection-corners"],
+  ["settings.overheadHurt", "heart", "bandage"],
+] as const;
+
+export function overheadArt([, face, mark]: typeof overheadIcons[number]): string {
+  const base = `<img src="hd/ui/${face}.webp" alt="">`;
+  return base + (mark ? `<img src="hd/ui/${mark}.webp" class="${mark === "selection-corners" ? "corners" : ""}" alt="">` : "");
+}
+
 /** Adds the panel; returns the function that opens it. */
 export function attachSettings(app: HTMLElement, screen: WideScreen, runtime: LegacyRuntimeState): () => void {
   screen.zoomOut = readZoom();
   const game = runtime.game;
 
   // The UI design's card ("提示与消息" E, 2026-10-27): the settings plate on top, a row per setting
-  // (icon, words, control), ✕ on the top edge; changes apply at once.
+  // (icon and control), ✕ on the top edge; changes apply at once.
   const art = (path: string, cls = "") => `<img${cls ? ` class="${cls}"` : ""} src="hd/${path}.webp" alt="">`;
   const dialog = document.createElement("dialog");
   dialog.className = "card settings";
@@ -58,39 +69,52 @@ export function attachSettings(app: HTMLElement, screen: WideScreen, runtime: Le
       ${art("ui/deco-vine", "deco top")}${art("ui/deco-grass", "deco bottom")}
       <span class="plate">${art("ui/plate-normal")}${art("ui/glyph-settings", "glyph")}</span>
       <div class="rows">
-        <label>${art("menu/sound-on")}<span data-ui="settings.music"></span><input type="checkbox" name="music"></label>
-        <label>${art("ui/glyph-help")}<span data-ui="settings.hints"></span><input type="checkbox" name="hints"></label>
-        <label>${art("ui/heart")}<span data-ui="settings.overhead"></span>
-          <select name="info">
-            <option value="0" data-ui="settings.overheadAll"></option>
-            <option value="1" data-ui="settings.overheadSelected"></option>
-            <option value="2" data-ui="settings.overheadHurt"></option>
-          </select>
+        <label class="row">
+          ${art("menu/sound-on", "sound-on")}${art("menu/sound-off", "sound-off")}
+          <input type="checkbox" name="music" data-ui-label="settings.music">
         </label>
-        <label>${art("ui/cmd-map")}<span><span data-ui="settings.zoom"></span><output name="zoomText"></output></span><input type="range" name="zoom" min="0" step="1"></label>
+        <label class="row">
+          ${art("ui/glyph-help")}
+          <input type="checkbox" name="hints" data-ui-label="settings.hints">
+        </label>
+        <div class="row" role="radiogroup" data-ui-label="settings.overhead">
+          ${art("ui/heart")}
+          <div class="modes">
+            ${overheadIcons.map((group, index) =>
+              `<label><input type="radio" name="info" value="${index}" data-ui-label="${group[0]}">${overheadArt(group)}</label>`
+            ).join("")}
+          </div>
+        </div>
+        <label class="row">
+          ${art("ui/cmd-map")}
+          <span class="zoom"><input type="range" name="zoom" min="0" step="1" data-ui-label="settings.zoom"><output name="zoomText"></output></span>
+        </label>
       </div>
-      <button class="corner no" value="close" data-ui-label="a11y.close">${art("ui/btn-close")}</button>
+      <button class="corner no" value="close" data-ui-label="a11y.close">${art("ui/btn-x")}</button>
     </form>`;
   const form = dialog.querySelector("form")!;
   const slider = form.elements.namedItem("zoom") as HTMLInputElement;
   const text = form.elements.namedItem("zoomText") as HTMLOutputElement;
   const music = form.elements.namedItem("music") as HTMLInputElement;
   const hints = form.elements.namedItem("hints") as HTMLInputElement;
-  const info = form.elements.namedItem("info") as HTMLSelectElement;
+  const modes = form.querySelectorAll<HTMLInputElement>('input[name="info"]');
 
   music.addEventListener("change", () => { if (music.checked !== (game.eByte !== 0)) toggleOption(runtime, 1); });
   hints.addEventListener("change", () => { if (hints.checked !== (game.lInt !== 0)) toggleOption(runtime, 3); });
-  info.addEventListener("change", () => { game.frameLayoutAq = Number(info.value); });
+  modes.forEach(mode => mode.addEventListener("change", () => {
+    if (mode.checked) game.frameLayoutAq = Number(mode.value);
+  }));
 
   const show = () => {
     music.checked = game.eByte !== 0;
     hints.checked = game.lInt !== 0;
-    info.value = String(game.frameLayoutAq);
+    modes.forEach(mode => { mode.checked = Number(mode.value) === game.frameLayoutAq; });
     const levels = screen.zoomLevels();
     slider.max = String(levels.length - 1);
     slider.value = String(Math.min(screen.zoomOut, levels.length - 1));
     const view = screen.viewTiles(levels[Number(slider.value)]!);
-    text.value = ui("settings.zoomTiles", { columns: view.columns, rows: view.rows });
+    text.value = `${view.columns} × ${view.rows}`;
+    slider.setAttribute("aria-valuetext", ui("settings.zoomTiles", { columns: view.columns, rows: view.rows }));
   };
   slider.addEventListener("input", () => {
     screen.zoomOut = Number(slider.value);

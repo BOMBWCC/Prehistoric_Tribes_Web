@@ -34,8 +34,8 @@ export function attachMenuHud(
 
   const yes = button("menu-corner yes", "a11y.ok");
   const back = button("menu-corner back", "a11y.back");
-  yes.textContent = "✓";
-  back.textContent = "✕";
+  yes.innerHTML = '<img src="hd/ui/btn-tick.webp" alt="">';
+  back.innerHTML = '<img src="hd/ui/btn-x.webp" alt="">';
   touch.bindKey(yes, OriginalKey.SOFT_LEFT);
   touch.bindKey(back, OriginalKey.SOFT_RIGHT);
 

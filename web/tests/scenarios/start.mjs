@@ -1,5 +1,8 @@
 // Start from the real main menu. Keep each browser's saves and input trace isolated.
-const word = (t, name) => t.page.locator(`.start-menu button[aria-label="${name}"]`).tap({ timeout: 4000 });
+const word = (t, name) => {
+  const group = name === "yes" || name === "no" ? "a11y" : "start";
+  return t.page.locator(`.start-menu button[data-ui-label="${group}.${name}"]`).tap({ timeout: 4000 });
+};
 const map = (t, index) => t.page.locator(".start-map").nth(index).tap({ timeout: 4000 });
 const page = (t) => t.eval(() => document.querySelector(".start-menu").dataset.page);
 async function shot(t, name) {
@@ -121,8 +124,8 @@ export default [
       try {
         await fresh.goto(t.page.url());
         await fresh.waitForSelector('.start-menu[data-page="main"]');
-        await fresh.tap('.start-menu button[aria-label="campaign"]');
-        await fresh.tap('.start-menu button[aria-label="continue"]', { timeout: 4000 });
+        await fresh.tap('.start-menu button[data-ui-label="start.campaign"]');
+        await fresh.tap('.start-menu button[data-ui-label="start.continue"]', { timeout: 4000 });
         await fresh.waitForSelector('.story-hud[data-segment="intro"]', { timeout: 9000 });
         t.expect.deepEqual(await fresh.evaluate(() => {
           const g = __prehistoricRuntime.game;

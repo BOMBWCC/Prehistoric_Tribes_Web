@@ -6,12 +6,12 @@
         {
           "icon": "cmd-map",
           "title": "Explore the map",
-          "text": "Drag with one finger to look around. Pinch or spread two fingers to zoom. Tap the horn and choose Mini map for a wider view."
+          "text": "Drag to move and pinch to zoom. Tap the horn, then the map. Swipe sideways to explore. The green frame marks your current view."
         },
         {
           "icon": "cmd-villagers",
           "title": "Select villagers",
-          "text": "Tap a villager to see their details. To select a group, hold the map until the ring fills, then drag a box around them. Tap × to clear the selection."
+          "text": "Tap a villager for details. Hold the map until the ring fills, then drag to select. Tap the horn and the three faces to browse. Filter by all, idle, armed or children. Swipe to see more."
         },
         {
           "icon": "sk-legs",
@@ -26,7 +26,12 @@
         {
           "icon": "bld-hut",
           "title": "Place a building",
-          "text": "Clear your selection. Tap Build and swipe to choose. Drag to the edge to scroll. When the base is green, tap the tick and send workers to the site."
+          "text": "Tap Build and swipe to choose. Drag or tap the map. Drag to the edge to scroll. On green, tap ✓ and send workers. Tap × to go back."
+        },
+        {
+          "icon": "sk-basket",
+          "title": "Check on the village",
+          "text": "Building and upgrade icons show total costs. You can place a site before you have the materials. Check the top-left alert and the sign held by the builder for the missing material."
         },
         {
           "icon": "repair",
@@ -36,22 +41,32 @@
         {
           "icon": "spear",
           "title": "Hand out weapons",
-          "text": "Open the store and drag a weapon up to an adult. Release when a ring appears at their feet. They will fetch it. You can also tap the weapon, the villager and the tick."
+          "text": "Tap a weapon in the store, tap an adult, then confirm. Or select villagers first, then tap the store and a weapon. First come, first served. Carriers can unload here too."
         },
         {
           "icon": "cmd-rally",
           "title": "Rally the tribe",
-          "text": "Tap the horn for Form up or Call to arms. Drag the flag or tap a spot. Hold it at the edge to scroll. Tap the tick. Use the horn again to cancel."
+          "text": "Tap the horn for Form up or Call to arms. Drag the flag. Tap ✓ to confirm or × to go back. A flag on the horn means the order is active. Tap its crossed flag in the menu to cancel."
         },
         {
           "icon": "cmd-horn",
           "title": "Save a squad",
-          "text": "Select villagers and tap + on the right to save a squad. Tap its icon to select the squad and find them on the map. Hold the icon to replace or disband the squad."
+          "text": "After a box selection, tap + to save or a squad to replace it. Each villager belongs to one squad and moves on save. Otherwise tap a squad to select, tap again to locate or hold to disband."
         },
         {
           "icon": "glyph-save",
           "title": "Messages and saves",
-          "text": "Tap a message marked › to jump to the event. Open the top-right menu and choose Save. Your progress stays in this browser. Clearing site data removes it."
+          "text": "Tap a message with an arrow to jump to the event. Open the top-right menu and choose Save. Your progress stays in this browser. Clearing site data removes it."
+        },
+        {
+          "icon": "glyph-settings",
+          "title": "Sound, hints and zoom",
+          "text": "Tap the gear in the pause menu. Tap the speaker for music or the question mark for hints. A switch on the right is on. The map slider sets how many tiles you see across and down."
+        },
+        {
+          "icon": "heart",
+          "title": "Above villagers",
+          "text": "Beside the heart, choose the crowd for all job icons, the frame for selected villagers or the bandage to hide job icons. You still see health bars for selected villagers and those low on health."
         }
       ]
     },
@@ -76,7 +91,7 @@
         {
           "icon": "bld-sanctuary",
           "title": "Treat injuries",
-          "text": "Send a villager to the sanctuary to serve as shaman. Wounded villagers can visit when there is room. To send the shaman out, choose healing, tap the patient and confirm."
+          "text": "Send a villager to the sanctuary to serve as shaman. Patients wait their turn in order of arrival. To send the shaman out, choose healing, tap the patient and confirm."
         },
         {
           "icon": "bld-armoury",
@@ -91,7 +106,7 @@
         {
           "icon": "chief-hat",
           "title": "Choose a chief",
-          "text": "When the chief dies, tap an adult on the map to inspect their skills. Tap another candidate to compare. Confirm your choice with the tick beside the hat."
+          "text": "Play continues when the chief dies. Tap an adult on the map to inspect their skills, or tap another to switch. Tap the tick on the bottom panel to appoint the new chief."
         }
       ]
     },
@@ -116,7 +131,7 @@
         {
           "icon": "sk-eyes",
           "title": "Training and scouting",
-          "text": "The gym and range train fighters to skill level 5. Upgrade the buildings to level 2 to train up to 7. Send scouts to the PIA centre to extend their sight."
+          "text": "The gym and range train fighters to skill level 5. Upgrade the buildings to level 2 to train up to 7. Send scouts to the PIA centre to extend their sight.If any of these buildings is full, new arrivals leave."
         }
       ]
     },
@@ -124,7 +139,8 @@
       "title": "About",
       "pages": [
         {
-          "icon": "glyph-help",
+          "id": "about",
+          "icon": "menu-info",
           "title": "Prehistoric Tribes",
           "text": "An unofficial, fan-made web edition of the 2008 mobile game, redesigned for touchscreens. The original game and its assets belong to their respective owners."
         }

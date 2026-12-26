@@ -59,6 +59,8 @@ for (const language of fs.readdirSync(dir).filter((name) => fs.statSync(path.joi
     section.pages.every((page) => isText(page?.title) && isText(page.text) && isText(page.icon)))) {
     errors.push(`${language}/help.json: expected four nonempty sections with a title, text and icon for each topic`);
   } else {
+    if (help.sections.flatMap(section => section.pages).filter(page => page.id === "about").length !== 1)
+      errors.push(`${language}/help.json: expected one about page for the start menu`);
     const icons = help.sections.map((section) => section.pages.map((page) => page.icon));
     for (const icon of icons.flat()) {
       if (!/^[a-z0-9-]+$/.test(icon) || !fs.existsSync(path.join(dir, `../hd/ui/${icon}.webp`)))

@@ -82,6 +82,7 @@ import { stepLegacySubsystemAn } from "./LegacySubsystemAn";
 import { checkLegacySpiralPlacementGate } from "../world/LegacySpiralPlacementGate";
 import { stepLegacySubsystemP } from "./LegacySubsystemP";
 import { stepLegacySubsystemBVoidO } from "./LegacySubsystemBVoidO";
+import { chooseDeliveryStore, shortenVillagerRoute } from "./VillagerRoute";
 import { stepLegacySubsystemScore } from "./LegacySubsystemScore";
 import { syncLegacySubsystemBCoordinate } from "./LegacySubsystemBCoordinateSync";
 import { stepLegacyEntityRecordCancel } from "../units/LegacyEntityRecordCancel";
@@ -474,7 +475,21 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
           m: () => rt.game.subsystemMByte,
           kByte: scheduler.kByte,
           fN: rt.game.callToArmsActive,
-          onPositionProbe: (x, y) => rt.subsystemEntityTransform(id, x, y, true),
+          onPositionProbe: (x, y) => {
+            // A pending tap stores the enemy id until this probe reclassifies
+            // the tile. The enemy can move before the fighter finishes a step.
+            const e = rt.denseState;
+            const enemy = e[UNIT_WORK_TARGET + id];
+            if (rt.game.bTeam === 0 && enemy > 50 && enemy <= 100 && e[UNIT_HP + enemy] > 0 &&
+                e[UNIT_AGE + enemy] >= 12 && e[UNIT_AGE + id] >= 12) {
+              const tx = e[enemy], ty = e[UNIT_Y + enemy];
+              if (rt.gridC[ty]?.[tx] === enemy && rt.occupancyClass(tx, ty) === 0) {
+                x = e[UNIT_TARGET_X + id] = tx;
+                y = e[UNIT_TARGET_Y + id] = ty;
+              }
+            }
+            return rt.subsystemEntityTransform(id, x, y, true);
+          },
           onAction: (byteValue, enabled) => {
             const jRows = rt.packedData?.byteTables;
             if (!jRows) return false;
@@ -651,6 +666,7 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
               packedOffsets: rt.packedOffsets,
               entityId: id,
               readStatus: () => rt.entityModeValue(id),
+              admission: (unit, record, available) => rt.touchMap?.admission?.decide(rt, unit, record, available),
               readRecordCheck: (record) => checkLegacyEntityRecord({
                 state: rt.denseState,
                 packedBytes: rt.packedBytes,
@@ -1915,6 +1931,8 @@ export function stepSubsystemN(rt: LegacyRuntimeState, id: number, team: number)
       onA: (kind) => stepLegacySubsystemNearestBuilding({
         state: rt.denseState, packedBytes: rt.packedBytes, packedOffsets: rt.packedOffsets,
         team: otherTeam, entityId: otherId, kind,
+      }, {
+        chooseStore: (preferred, stores) => chooseDeliveryStore(rt, otherId, preferred, stores),
       }),
       onG: (argument) => rt.subsystemG(otherId, argument),
     }),
@@ -1927,7 +1945,10 @@ export function stepSubsystemP(rt: LegacyRuntimeState, id: number): void {
     id,
     localFlags: rt.game.subsystemBLocalFlags,
     // Same #332 wiring as the onO call site above; see its comment.
-    onScore: (a, b, c, d) => stepLegacySubsystemScore(rt.legacySubsystemScoreInput(id), a, b, c, d),
+    onScore: (a, b, c, d) => {
+      const length = stepLegacySubsystemScore(rt.legacySubsystemScoreInput(id), a, b, c, d);
+      return shortenVillagerRoute(rt, id, length);
+    },
   });
   stepLegacySubsystemP({
     state: rt.denseState,

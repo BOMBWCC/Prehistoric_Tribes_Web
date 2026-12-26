@@ -26,12 +26,12 @@ async function menu(t, chinese, music) {
     const rt = __prehistoricRuntime;
     const img = (selector) => document.querySelector(selector).getAttribute("src");
     return [rt.game.screen, rt.language, rt.game.eByte, img(".start-round img"),
-      img(".start-round:last-child img"), img(".start-word"),
+      img(".start-round:last-child img"), img(".start-glyph.campaign img"),
       document.querySelector(".start-round").getAttribute("aria-label")];
   });
   const art = chinese ? "cn" : "en";
   t.expect.deepEqual(state, [0, chinese ? 5 : 0, music ? 2 : 0, `hd/menu/flag-${art}.webp`,
-    `hd/menu/sound-${music ? "on" : "off"}.webp`, `hd/menu/words/${art}/campaign.webp`, chinese ? "语言" : "Language"]);
+    `hd/menu/sound-${music ? "on" : "off"}.webp`, "hd/ui/menu-scroll.webp", chinese ? "语言" : "Language"]);
   if (process.env.MENU_SHOTS) {
     await t.page.addStyleTag({ content: 'pre[aria-label] {display:none!important}' });
     await t.eval(() => Promise.all([...document.querySelectorAll(".start-menu img")].map((img) => img.decode())));
@@ -45,6 +45,27 @@ const sound = (t) => t.page.locator(".start-round").last().tap();
 const direct = { keys: [], ticks: 0 };
 
 export default [
+  {
+    name: "boot language: menu labels, page language and landscape prompt follow the language switch",
+    boot: "real",
+    async run(t) {
+      for (const [lang, title, campaign, prompt] of [
+        ["en", "Prehistoric Tribes game", "Campaign", "Turn your phone upright to play."],
+        ["zh-CN", "史前部落", "战役", "请把手机竖过来玩"],
+      ]) {
+        if (lang === "zh-CN") await language(t);
+        await t.page.waitForFunction(code => document.documentElement.lang === code, lang, { timeout: 3000 });
+        t.expect.equal(await t.page.locator("#app").getAttribute("aria-label"), title);
+        t.expect.equal(await t.page.locator('[data-ui-label="start.campaign"]').getAttribute("aria-label"), campaign);
+        await t.page.setViewportSize({ width: 844, height: 390 });
+        const notice = t.page.locator(".rotate-notice");
+        await notice.waitFor({ state: "visible", timeout: 3000 });
+        t.expect.equal(await notice.textContent(), prompt);
+        await t.page.setViewportSize({ width: 390, height: 844 });
+        await notice.waitFor({ state: "hidden", timeout: 3000 });
+      }
+    },
+  },
   {
     name: "boot preferences: first launch and persisted language and music without menu key presses",
     boot: "real", init: traceBoot,
@@ -65,8 +86,8 @@ export default [
     name: "boot preferences: music switched in game survives a reload",
     boot: "real", init: traceBoot,
     async run(t) {
-      await t.page.tap('button[aria-label="custom"]');
-      await t.page.tap('button[aria-label="easy"]');
+      await t.page.tap('button[data-ui-label="start.custom"]');
+      await t.page.tap('button[data-ui-label="start.easy"]');
       await t.page.locator(".start-map").first().tap();
       await t.page.waitForSelector(".start-menu", { state: "hidden" });
       await t.page.tap(".hud-menu-button");
@@ -93,7 +114,7 @@ export default [
         await fresh.goto(t.page.url());
         await fresh.waitForSelector('.start-menu[data-page="main"]', { timeout: 15000 });
         t.expect.equal(await fresh.evaluate(() => __prehistoricRuntime.midiPlayer.context.state), "suspended");
-        await fresh.tap('.start-menu button[aria-label="about"]', { timeout: 15000 });
+        await fresh.tap('.start-menu button[data-ui-label="start.about"]', { timeout: 15000 });
         await fresh.waitForFunction(() => __prehistoricRuntime.midiPlayer?.context?.state === "running",
           null, { timeout: 3000 });
         t.expect.ok(await fresh.evaluate(() => __prehistoricRuntime.midiPlayer.oscillators.length > 0));

@@ -1,0 +1,761 @@
+# 界面翻译对照表。修改 web/public/i18n/{zh-CN,en}/ui.json 或同目录 help.json、story.json 后运行 node web/scripts/export-ui-review.mjs 重新导出。
+# 键名与花括号中的占位符保持不变。游戏只读取 JSON。
+menu.save:
+  zh-CN: "保存"
+  en: "Save"
+menu.load:
+  zh-CN: "读取"
+  en: "Load"
+menu.settings:
+  zh-CN: "设置"
+  en: "Settings"
+menu.help:
+  zh-CN: "帮助"
+  en: "Help"
+menu.quit:
+  zh-CN: "退出"
+  en: "Quit"
+orders.callToArms:
+  zh-CN: "全员备战"
+  en: "Call to arms"
+orders.backToWork:
+  zh-CN: "回去干活"
+  en: "Back to work"
+orders.formUp:
+  zh-CN: "集结"
+  en: "Form up"
+orders.disband:
+  zh-CN: "解散"
+  en: "Dismiss"
+orders.villagers:
+  zh-CN: "村民名单"
+  en: "Villagers"
+orders.map:
+  zh-CN: "小地图"
+  en: "Mini map"
+chief.dead:
+  zh-CN: "族长 {name} 去世了"
+  en: "Chief {name} has died"
+chief.prompt:
+  zh-CN: "点选一位成年村民当族长"
+  en: "Tap a grown-up villager to make them chief"
+chief.adultsOnly:
+  zh-CN: "只能选成年村民当族长"
+  en: "Only a grown-up can be chief"
+chief.chosen:
+  zh-CN: "{name} 当上了族长"
+  en: "{name} is the chief now"
+roster.all:
+  zh-CN: "全部村民"
+  en: "All villagers"
+roster.idle:
+  zh-CN: "空闲村民"
+  en: "Idle villagers"
+roster.armed:
+  zh-CN: "持有武器的村民"
+  en: "Armed villagers"
+roster.children:
+  zh-CN: "儿童"
+  en: "Children"
+confirm.replaceSquad:
+  zh-CN: "用选中的村民替换第 {n} 队？"
+  en: "Replace squad {n} with the selected villagers?"
+confirm.disbandSquad:
+  zh-CN: "解散第 {n} 队？"
+  en: "Disband squad {n}?"
+confirm.demolish:
+  zh-CN: "是否确认拆除？"
+  en: "Demolish? Are you sure?"
+confirm.load:
+  zh-CN: "当前游戏数据将丢失！继续吗？"
+  en: "Current game data will be lost! Continue?"
+confirm.save:
+  zh-CN: "之前的存档数据将丢失！继续吗？"
+  en: "Previous save data will be lost! Continue?"
+confirm.quit:
+  zh-CN: "所有未保存的数据都将丢失！仍要退出吗？"
+  en: "Any unsaved data will be lost! Quit anyway?"
+confirm.newCampaign:
+  zh-CN: "所有战役存档都将丢失！继续吗？"
+  en: "All campaign saves will be lost! Continue?"
+confirm.transfer:
+  zh-CN: "从第 {n} 队转入 {count} 人，原队剩 {left} 人。"
+  en: "From squad {n}: {count} moving, {left} left."
+hints.fighters:
+  zh-CN: "选中未编队的战士"
+  en: "Select fighters outside squads"
+hints.autoEquip:
+  zh-CN: "按技能和库存分配武器"
+  en: "Match available weapons to skills"
+hints.assigned:
+  zh-CN: "已接到任务"
+  en: "Order received"
+hints.shortage:
+  zh-CN: "还缺{resource} × {count}"
+  en: "Still needed: {resource} × {count}"
+hints.health:
+  zh-CN: "生命值"
+  en: "Health"
+hints.food:
+  zh-CN: "饱食度"
+  en: "Fullness"
+hints.energy:
+  zh-CN: "精力"
+  en: "Energy"
+hints.queue:
+  zh-CN: "待制作 × {count}"
+  en: "Queued: {count}"
+hud.aim:
+  zh-CN: "{item}：点一位村民"
+  en: "{item}: tap a villager"
+hud.squad:
+  zh-CN: "第 {n} 队，{count} 人"
+  en: "Squad {n}, members: {count}"
+settings.music:
+  zh-CN: "音乐"
+  en: "Music"
+settings.hints:
+  zh-CN: "提示"
+  en: "Hints"
+settings.overhead:
+  zh-CN: "头顶信息"
+  en: "Above heads"
+settings.overheadAll:
+  zh-CN: "全部村民"
+  en: "All villagers"
+settings.overheadSelected:
+  zh-CN: "选中的"
+  en: "Selected"
+settings.overheadHurt:
+  zh-CN: "受伤时"
+  en: "When hurt"
+settings.zoom:
+  zh-CN: "视野大小"
+  en: "View size"
+settings.zoomTiles:
+  zh-CN: "约 {columns} × {rows} 格"
+  en: "About {columns} × {rows} tiles"
+start.rotate:
+  zh-CN: "请把手机竖过来玩"
+  en: "Turn your phone upright to play."
+start.campaign:
+  zh-CN: "战役"
+  en: "Campaign"
+start.custom:
+  zh-CN: "自定义"
+  en: "Custom"
+start.about:
+  zh-CN: "关于"
+  en: "About"
+start.continue:
+  zh-CN: "继续"
+  en: "Continue"
+start.newgame:
+  zh-CN: "新游戏"
+  en: "New game"
+start.easy:
+  zh-CN: "简单"
+  en: "Easy"
+start.hard:
+  zh-CN: "困难"
+  en: "Hard"
+start.map:
+  zh-CN: "地图 {n}，{name}"
+  en: "Map {n}, {name}"
+buildings.armoury:
+  zh-CN: "军械库"
+  en: "Armoury"
+buildings.gym:
+  zh-CN: "健身房"
+  en: "Gym"
+buildings.hut:
+  zh-CN: "小屋"
+  en: "Hut"
+buildings.chiefsHut:
+  zh-CN: "族长小屋"
+  en: "Chief's hut"
+buildings.kitchen:
+  zh-CN: "厨房"
+  en: "Kitchen"
+buildings.range:
+  zh-CN: "靶场"
+  en: "Range"
+buildings.store:
+  zh-CN: "仓库"
+  en: "Store"
+buildings.disco:
+  zh-CN: "迪厅"
+  en: "Disco"
+buildings.sanctuary:
+  zh-CN: "圣所"
+  en: "Sanctuary"
+buildings.pia:
+  zh-CN: "PIA中心"
+  en: "Pia center"
+buildings.nursery:
+  zh-CN: "托儿所"
+  en: "Nursery"
+buildings.tower:
+  zh-CN: "哨塔"
+  en: "Tower"
+items.club:
+  zh-CN: "木棍"
+  en: "Club"
+items.stone:
+  zh-CN: "石头"
+  en: "Stone"
+items.spear:
+  zh-CN: "长矛"
+  en: "Spear"
+items.stoneAxe:
+  zh-CN: "石斧"
+  en: "Stone axe"
+items.boneMace:
+  zh-CN: "骨锤"
+  en: "Bone mace"
+items.tomahawk:
+  zh-CN: "战斧"
+  en: "Tomahawk"
+items.netTrap:
+  zh-CN: "网陷阱"
+  en: "Net trap"
+items.springTrap:
+  zh-CN: "弹簧陷阱"
+  en: "Spring trap"
+items.pitTrap:
+  zh-CN: "坑陷阱"
+  en: "Pit trap"
+commands.build:
+  zh-CN: "建造"
+  en: "Build"
+commands.formUp:
+  zh-CN: "集结！"
+  en: "Form up!"
+commands.callToArms:
+  zh-CN: "全员备战！"
+  en: "Call to arms!"
+commands.villagers:
+  zh-CN: "村民"
+  en: "Villagers"
+commands.dismiss:
+  zh-CN: "解散"
+  en: "Dismiss"
+commands.backToWork:
+  zh-CN: "回去干活"
+  en: "Back to work"
+commands.upgrade:
+  zh-CN: "升级"
+  en: "Upgrade"
+commands.demolish:
+  zh-CN: "拆除"
+  en: "Demolish"
+commands.getOut:
+  zh-CN: "出来！"
+  en: "Get out!"
+commands.healing:
+  zh-CN: "治疗"
+  en: "Healing"
+commands.defence:
+  zh-CN: "防御"
+  en: "Defence"
+commands.lovePotion:
+  zh-CN: "爱情药水"
+  en: "Love potion"
+commands.disease:
+  zh-CN: "疾病"
+  en: "Disease"
+commands.infoAll:
+  zh-CN: "信息：全部"
+  en: "Info: all"
+commands.infoSelected:
+  zh-CN: "信息：选中"
+  en: "Info: selected"
+commands.infoNone:
+  zh-CN: "信息：无"
+  en: "Info: none"
+commands.repair:
+  zh-CN: "修理"
+  en: "Repair"
+commands.cancelUpgrade:
+  zh-CN: "取消升级"
+  en: "Cancel upgrade"
+commands.cancelRepair:
+  zh-CN: "取消修理"
+  en: "Cancel repair"
+commands.unload:
+  zh-CN: "卸货"
+  en: "Unload"
+alerts.buildingReady:
+  zh-CN: "建筑完工了。"
+  en: "Building is ready."
+alerts.enemySighted:
+  zh-CN: "发现敌人！"
+  en: "Enemy sighted!"
+alerts.underAttack:
+  zh-CN: "我们遭到攻击！"
+  en: "We're under attack!"
+alerts.buildingLost:
+  zh-CN: "建筑被毁！"
+  en: "Building is lost!"
+alerts.needResources:
+  zh-CN: "资源不足！"
+  en: "Need resources!"
+alerts.maxBuildings:
+  zh-CN: "建筑已达上限"
+  en: "Max buildings"
+alerts.maxVillagers:
+  zh-CN: "村民已达上限"
+  en: "Max villagers"
+alerts.born:
+  zh-CN: "{name}出生了"
+  en: "{name} is born"
+alerts.dead:
+  zh-CN: "{name}死亡"
+  en: "{name} is dead"
+alerts.saved:
+  zh-CN: "游戏已保存。"
+  en: "Game saved."
+alerts.saveFailed:
+  zh-CN: "内存不足，无法保存游戏。"
+  en: "Not enough memory to save game."
+panel.dragBuilding:
+  zh-CN: "拖动建筑，点勾放置"
+  en: "Drag to place, tap ✓"
+panel.dragFlag:
+  zh-CN: "拖动旗帜，点勾确认"
+  en: "Drag the flag, tap ✓"
+panel.boxSelect:
+  zh-CN: "拖动框选村民"
+  en: "Drag to select villagers"
+panel.placeBuilding:
+  zh-CN: "放置建筑。"
+  en: "Place the building."
+panel.selectVillager:
+  zh-CN: "选择一名村民。"
+  en: "Select a villager."
+panel.selectPlace:
+  zh-CN: "选择一个地点。"
+  en: "Select a place."
+panel.demolish:
+  zh-CN: "要拆除吗？确定吗？"
+  en: "Demolish? Are you sure?"
+panel.nothingHere:
+  zh-CN: "这里没什么可做的"
+  en: "Nothing to do here"
+replies.starving:
+  zh-CN: "部落快饿死了！我们需要厨房！"
+  en: "Our tribe is starving! We need a kitchen!"
+replies.noRoom:
+  zh-CN: "居住空间不足！多盖几座小屋。"
+  en: "Not enough living space! Build more huts."
+replies.depressed:
+  zh-CN: "部落情绪低落！迪厅能让气氛轻松些。"
+  en: "Our tribe is depressed! A disco will help to lighten the mood."
+replies.needShaman:
+  zh-CN: "我们需要萨满来治疗村民！"
+  en: "We need a shaman to heal villagers!"
+replies.enemyHere:
+  zh-CN: "啊啊啊啊！敌人来了！想不想去会会他？"
+  en: "Aaaaaaaah! The enemy is here! Would you like to meet him?"
+replies.beingEaten:
+  zh-CN: "啊！我要被吃了！快来救我！"
+  en: "Argh! I'm being eaten! Please come and help me!"
+replies.needMelee:
+  zh-CN: "这个我得用近战武器才行。"
+  en: "I need a close combat weapon for this."
+replies.needThrowing:
+  zh-CN: "这个我得用投掷武器才行。"
+  en: "I need a throwing weapon for this."
+replies.noSpear:
+  zh-CN: "没有长矛我怎么钓鱼，天才？"
+  en: "How am I supposed to fish without a spear, genius?"
+replies.notAChild:
+  zh-CN: "我看起来像小孩吗？"
+  en: "Do I look like a child?"
+replies.chiefWillHit:
+  zh-CN: "我倒是想，可族长会揍我的！"
+  en: "I would but the chief will hit me!"
+replies.childLabour:
+  zh-CN: "你不知道使用童工是不道德的吗？"
+  en: "Don't you know child labour is immoral?"
+replies.leaveMeAlone:
+  zh-CN: "别烦我，暴君！我心情不好。"
+  en: "Leave me alone, tyrant! I'm depressed."
+replies.privacy:
+  zh-CN: "这里请给点隐私！变态！"
+  en: "Some privacy in here please! Pervert."
+replies.hungry:
+  zh-CN: "你上一个奴隶是怎么死的，饿死的？让我去弄点吃的吧！"
+  en: "What did your last slave die of, hunger? Please let me get something to eat!"
+replies.tired:
+  zh-CN: "我能歇一会儿吗？我会成为你最好的朋友的！"
+  en: "Can I take a rest please? I'll be your best friend!"
+replies.childEaten:
+  zh-CN: "野兽吃掉了一个孩子！我们需要托儿所来保护孩子的安全！"
+  en: "Animals have eaten a child! We need a nursery to keep our kids safe!"
+replies.childStolen:
+  zh-CN: "敌人偷走了一个孩子！我们需要托儿所来保护孩子的安全！"
+  en: "The enemy has stolen a child! We need a nursery to keep our kids safe!"
+replies.chiefDead:
+  zh-CN: "族长死了！唉，你最好再选一个新的。"
+  en: "The chief is dead! Oh well, you'd better choose a new one."
+replies.talkingToMyself:
+  zh-CN: "我开始自言自语了，因为这是我确保对话有智慧的唯一办法……我们可没有精神分裂！"
+  en: "I've started talking to myself because it's the only way I can be sure of an intelligent conversation... We're not schitzophrenic!"
+replies.cartographer:
+  zh-CN: "有人看见制图师了吗……？别告诉我他又迷路了！"
+  en: "Has anyone seen the cartographer...? Don't say he's lost again!"
+missions.outside:
+  zh-CN: "走出洞穴"
+  en: "Outside"
+missions.revenge:
+  zh-CN: "复仇"
+  en: "Revenge"
+missions.escape:
+  zh-CN: "逃脱"
+  en: "Escape"
+missions.wastelands:
+  zh-CN: "荒原"
+  en: "Wastelands"
+missions.newHome:
+  zh-CN: "新家园"
+  en: "A new home"
+missions.greatLake:
+  zh-CN: "大湖"
+  en: "Great lake"
+missions.desertPass:
+  zh-CN: "沙漠隘口"
+  en: "Desert pass"
+missions.forestBelt:
+  zh-CN: "森林带"
+  en: "Forest belt"
+missions.slaughter:
+  zh-CN: "屠杀"
+  en: "Slaughter"
+missions.plotOfLand:
+  zh-CN: "一块地"
+  en: "Plot of land"
+missions.theEnd:
+  zh-CN: "完"
+  en: "The end"
+end.lost:
+  zh-CN: "你输了！"
+  en: "You have lost!"
+end.won:
+  zh-CN: "万岁！你赢了！"
+  en: "Hurrah! You've won!"
+end.again:
+  zh-CN: "再玩一次？"
+  en: "Play again?"
+end.score:
+  zh-CN: "得分"
+  en: "Score"
+end.population:
+  zh-CN: "人口"
+  en: "Population"
+end.built:
+  zh-CN: "建造建筑"
+  en: "Buildings built"
+end.razed:
+  zh-CN: "摧毁建筑"
+  en: "Buildings razed"
+end.killed:
+  zh-CN: "击杀敌人"
+  en: "Enemies killed"
+end.resources:
+  zh-CN: "资源"
+  en: "Resources"
+end.total:
+  zh-CN: "总得分"
+  en: "Total score"
+a11y.game:
+  zh-CN: "史前部落"
+  en: "Prehistoric Tribes game"
+a11y.people:
+  zh-CN: "人口"
+  en: "Population"
+a11y.food:
+  zh-CN: "食物"
+  en: "Food"
+a11y.wood:
+  zh-CN: "木材"
+  en: "Wood"
+a11y.stone:
+  zh-CN: "石头"
+  en: "Stone"
+a11y.bones:
+  zh-CN: "骨头"
+  en: "Bones"
+a11y.gameMenu:
+  zh-CN: "游戏菜单"
+  en: "Game menu"
+a11y.build:
+  zh-CN: "建造"
+  en: "Build"
+a11y.commands:
+  zh-CN: "命令"
+  en: "Commands"
+a11y.ok:
+  zh-CN: "确定"
+  en: "OK"
+a11y.cancel:
+  zh-CN: "取消"
+  en: "Cancel"
+a11y.fewer:
+  zh-CN: "少造一件"
+  en: "One fewer"
+a11y.close:
+  zh-CN: "关闭"
+  en: "Close"
+a11y.back:
+  zh-CN: "返回"
+  en: "Back"
+a11y.left:
+  zh-CN: "左"
+  en: "Left"
+a11y.right:
+  zh-CN: "右"
+  en: "Right"
+a11y.place:
+  zh-CN: "放置"
+  en: "Place"
+a11y.makeChief:
+  zh-CN: "定为族长"
+  en: "Make chief"
+a11y.cancelBox:
+  zh-CN: "取消框选"
+  en: "Cancel box selection"
+a11y.newSquad:
+  zh-CN: "存为第 {n} 队"
+  en: "Save as squad {n}"
+a11y.replaceSquad:
+  zh-CN: "替换：用选中的人覆盖这一队"
+  en: "Replace: the selected become this squad"
+a11y.disbandSquad:
+  zh-CN: "解散这一队"
+  en: "Disband this squad"
+a11y.language:
+  zh-CN: "语言"
+  en: "Language"
+a11y.soundOn:
+  zh-CN: "声音：开"
+  en: "Sound: on"
+a11y.soundOff:
+  zh-CN: "声音：关"
+  en: "Sound: off"
+a11y.backToGame:
+  zh-CN: "返回游戏"
+  en: "Back to the game"
+a11y.previous:
+  zh-CN: "上一页"
+  en: "Previous page"
+a11y.helpTopic:
+  zh-CN: "选择帮助主题"
+  en: "Choose a help topic"
+a11y.helpUnavailable:
+  zh-CN: "帮助加载失败，请关闭后重试。"
+  en: "Help could not load. Close and reopen to retry."
+a11y.next:
+  zh-CN: "下一页"
+  en: "Next page"
+a11y.ours:
+  zh-CN: "我方"
+  en: "Us"
+a11y.theirs:
+  zh-CN: "敌方"
+  en: "Enemy"
+a11y.yes:
+  zh-CN: "是"
+  en: "Yes"
+a11y.no:
+  zh-CN: "否"
+  en: "No"
+help.1.title:
+  zh-CN: "操作说明"
+  en: "Controls"
+help.1.1.title:
+  zh-CN: "查看地图"
+  en: "Explore the map"
+help.1.1.text:
+  zh-CN: "单指拖动地图，双指捏合或张开可缩放。点号角里的小地图查看全局，左右滑动查看两侧。绿框表示当前视野。"
+  en: "Drag to move and pinch to zoom. Tap the horn, then the map. Swipe sideways to explore. The green frame marks your current view."
+help.1.2.title:
+  zh-CN: "选择村民"
+  en: "Select villagers"
+help.1.2.text:
+  zh-CN: "点村民看详情。长按地图，圆圈填满后拖动框选。点号角里的三人头像打开名单。上方四键依次筛选全部、空闲、持武器的村民和儿童。左右滑动看更多，点头像看详情。"
+  en: "Tap a villager for details. Hold the map until the ring fills, then drag to select. Tap the horn and the three faces to browse. Filter by all, idle, armed or children. Swipe to see more."
+help.1.3.title:
+  zh-CN: "走路与跑步"
+  en: "Walk or run"
+help.1.3.text:
+  zh-CN: "选中村民后，点空地让他们走过去。快速连点两下目标，让他们跑过去。背着物资或手持投掷用石头的村民只能走。"
+  en: "Select a villager and tap open ground to walk there. Double-tap a target to run. Villagers carrying supplies or armed with a stone can only walk."
+help.1.4.title:
+  zh-CN: "采集与狩猎"
+  en: "Gather or hunt"
+help.1.4.text:
+  zh-CN: "选中村民后，点树砍木头，点石块采石，点浆果丛采食物。点水里的水花去捕鱼，点动物去狩猎，点敌人发起攻击。"
+  en: "Select a villager. Tap a tree for wood, rocks for stone or a bush for berries. Tap a splash to fish, an animal to hunt or an enemy to attack."
+help.1.5.title:
+  zh-CN: "放置建筑"
+  en: "Place a building"
+help.1.5.text:
+  zh-CN: "点建造，左右滑动选建筑。拖动虚影或点地图选位置，拖到边缘可滚屏。地基变绿后点底栏的勾，再派人开工。点叉返回列表。"
+  en: "Tap Build and swipe to choose. Drag or tap the map. Drag to the edge to scroll. On green, tap ✓ and send workers. Tap × to go back."
+help.1.6.title:
+  zh-CN: "查看部落状态"
+  en: "Check on the village"
+help.1.6.text:
+  zh-CN: "建造和升级图标旁列出所需材料的总数。库存不足也能放置工地。开工后若缺料，看左上角的通知和村民举起的材料牌。"
+  en: "Building and upgrade icons show total costs. You can place a site before you have the materials. Check the top-left alert and the sign held by the builder for the missing material."
+help.1.7.title:
+  zh-CN: "查看建筑"
+  en: "Inspect a building"
+help.1.7.text:
+  zh-CN: "先取消村民选择，再点建筑，查看升级、修理和拆除选项。选着村民时点建筑，会给他们下达工作命令。"
+  en: "Clear your selection before tapping a building to see options such as upgrade, repair and demolish. With villagers selected, the tap gives them a job."
+help.1.8.title:
+  zh-CN: "从仓库发武器"
+  en: "Hand out weapons"
+help.1.8.text:
+  zh-CN: "点仓库里的武器，点成年村民，再点勾。也可以先选人或队伍，再点仓库和武器。先到先领，领完就走。有货物时可点卸货。"
+  en: "Tap a weapon in the store, tap an adult, then confirm. Or select villagers first, then tap the store and a weapon. First come, first served. Carriers can unload here too."
+help.1.9.title:
+  zh-CN: "集结与全员备战"
+  en: "Rally the tribe"
+help.1.9.text:
+  zh-CN: "点号角选集结或全员备战。拖旗选位置，点勾确认，点叉放弃。号角上的小旗表示命令已生效。再打开号角，点带叉的旗取消。"
+  en: "Tap the horn for Form up or Call to arms. Drag the flag. Tap ✓ to confirm or × to go back. A flag on the horn means the order is active. Tap its crossed flag in the menu to cancel."
+help.1.10.title:
+  zh-CN: "保存小队"
+  en: "Save a squad"
+help.1.10.text:
+  zh-CN: "框选后点右侧加号建队，点已有队伍可确认替换。每人只能加入一队，保存时才转队。平时点队伍查看成员，再点定位。长按队伍可确认解散。"
+  en: "After a box selection, tap + to save or a squad to replace it. Each villager belongs to one squad and moves on save. Otherwise tap a squad to select, tap again to locate or hold to disband."
+help.1.11.title:
+  zh-CN: "消息与存档"
+  en: "Messages and saves"
+help.1.11.text:
+  zh-CN: "点带箭头的消息可跳到事发地点。要保存进度，点右上角菜单里的“保存”。存档保存在当前浏览器，清除网站数据会丢失进度。"
+  en: "Tap a message with an arrow to jump to the event. Open the top-right menu and choose Save. Your progress stays in this browser. Clearing site data removes it."
+help.1.12.title:
+  zh-CN: "声音、提示与视野"
+  en: "Sound, hints and zoom"
+help.1.12.text:
+  zh-CN: "点暂停菜单里的齿轮。点喇叭开关音乐，点问号开关村民提示。石钮在右边表示开启。拖动地图旁的滑杆调整视野，数字表示横向和纵向的格数。"
+  en: "Tap the gear in the pause menu. Tap the speaker for music or the question mark for hints. A switch on the right is on. The map slider sets how many tiles you see across and down."
+help.1.13.title:
+  zh-CN: "村民头顶信息"
+  en: "Above villagers"
+help.1.13.text:
+  zh-CN: "在设置里找到爱心。人群显示所有村民的工作图标，方框只显示选中者的图标，绷带隐藏工作图标。选中村民或血量过低时，仍会显示血条。"
+  en: "Beside the heart, choose the crowd for all job icons, the frame for selected villagers or the bandage to hide job icons. You still see health bars for selected villagers and those low on health."
+help.2.title:
+  zh-CN: "游戏说明"
+  en: "How to play"
+help.2.1.title:
+  zh-CN: "建起村庄"
+  en: "Start a village"
+help.2.1.text:
+  zh-CN: "先派村民伐木、采石，再安排人盖仓库。建筑工会分批取料。工地停工时，看看顶栏里还剩多少木材和石头。"
+  en: "Send villagers to cut wood and gather stone while others build a store. Builders fetch materials in batches. If work stops, check your wood and stone in the top bar."
+help.2.2.title:
+  zh-CN: "让大家吃饱"
+  en: "Feed the tribe"
+help.2.2.text:
+  zh-CN: "采来的食物要做熟才能吃。盖好厨房后，选一位成年村民，点厨房让他当厨师。仓库里有食物却还有人挨饿时，先看看厨房有没有人做饭。"
+  en: "Gather food and build a kitchen. Select an adult and tap the kitchen to put them to work as a cook. If people go hungry despite a full store, check the kitchen first."
+help.2.3.title:
+  zh-CN: "安家与养育"
+  en: "Make room for families"
+help.2.3.text:
+  zh-CN: "每座小屋能容纳四人。顶栏显示人口和住处数量。多盖小屋，给新生儿留出空间。建好托儿所后，孩子们可以在那里玩耍。"
+  en: "Each hut sleeps four. Compare the population and housing figures in the top bar. Build huts as families grow and a nursery where children can play."
+help.2.4.title:
+  zh-CN: "治疗伤员"
+  en: "Treat injuries"
+help.2.4.text:
+  zh-CN: "派一位村民到圣所当萨满。伤员到达后按顺序排队治疗。也可以打开圣所，点治疗，再点受伤的村民和勾，让萨满去找他。"
+  en: "Send a villager to the sanctuary to serve as shaman. Patients wait their turn in order of arrival. To send the shaman out, choose healing, tap the patient and confirm."
+help.2.5.title:
+  zh-CN: "制造武器"
+  en: "Make weapons"
+help.2.5.text:
+  zh-CN: "派村民到军械库工作。打开军械库，点一下武器就多造一件，点减号减少数量。成品送到仓库后，再从那里发给村民。"
+  en: "Assign a villager to the armoury. Tap a weapon to order one more or tap the minus sign to order one fewer. Hand out finished weapons at the store."
+help.2.6.title:
+  zh-CN: "保卫村庄"
+  en: "Defend the village"
+help.2.6.text:
+  zh-CN: "让拿到武器的村民去健身房练近战，或去靶场练投掷。派投掷手守哨塔，让他们从高处攻击靠近的敌人。"
+  en: "Give villagers weapons before sending them to the gym for melee training or the range for throwing practice. Post a thrower in a tower to attack approaching enemies."
+help.2.7.title:
+  zh-CN: "选出新族长"
+  en: "Choose a chief"
+help.2.7.text:
+  zh-CN: "族长去世后，游戏继续进行。点地图上的成年村民查看属性，点另一位可以换人。点底栏的勾任命新族长。"
+  en: "Play continues when the chief dies. Tap an adult on the map to inspect their skills, or tap another to switch. Tap the tick on the bottom panel to appoint the new chief."
+help.3.title:
+  zh-CN: "村民属性"
+  en: "Villager skills"
+help.3.1.title:
+  zh-CN: "读懂村民面板"
+  en: "Read the panel"
+help.3.1.text:
+  zh-CN: "点村民查看年龄、心情、武器和背包。下方三条分别显示血量、饥饿和困倦。头顶的气泡也会提醒你他们需要什么。"
+  en: "Tap a villager to check their age, mood, weapon and pack. The three bars show health, hunger and tiredness. Bubbles overhead tell you what they need."
+help.3.2.title:
+  zh-CN: "休息与心情"
+  en: "Rest and mood"
+help.3.2.text:
+  zh-CN: "累了的村民会休息，有住处的还能回小屋睡觉。想让大家开心一点，盖一座迪厅，再派一位村民进去当 DJ。"
+  en: "Tired villagers stop to rest and may go home to sleep. To lift spirits, build a disco and assign a villager to work there as the DJ."
+help.3.3.title:
+  zh-CN: "工作技能"
+  en: "Learn by doing"
+help.3.3.text:
+  zh-CN: "村民会在工作中提高技能。让擅长采集的人去找食物，擅长建造的人去盖房子。做饭、造武器和巫术也需要练习。"
+  en: "Skills improve with practice. Send skilled gatherers to find food and builders to construction sites. Cooking, making weapons and practising magic also build skill."
+help.3.4.title:
+  zh-CN: "训练与侦察"
+  en: "Training and scouting"
+help.3.4.text:
+  zh-CN: "一级健身房和靶场能将对应的战斗技能练到五级，升到二级后可以练到七级。想看得更远，就派村民去 PIA 中心练侦察。这三处满员时，后来的人会离开。"
+  en: "The gym and range train fighters to skill level 5. Upgrade the buildings to level 2 to train up to 7. Send scouts to the PIA centre to extend their sight.If any of these buildings is full, new arrivals leave."
+help.4.title:
+  zh-CN: "关于"
+  en: "About"
+help.4.1.title:
+  zh-CN: "史前部落 · 网页版"
+  en: "Prehistoric Tribes"
+help.4.1.text:
+  zh-CN: "这是一款改编自 2008 年手机游戏《Prehistoric Tribes》的非官方爱好者作品，针对触屏重新设计。原作及相关素材的版权归各自权利人所有。"
+  en: "An unofficial, fan-made web edition of the 2008 mobile game, redesigned for touchscreens. The original game and its assets belong to their respective owners."
+tutorial.tut-chiefs-hut:
+  zh-CN: "我面前这座建筑是我们村子的中枢，族长小屋。这里住着我们那位有修养、有品位的…… 嗯，反正是我们的族长。人挺不错的，就是有点神神叨叨。 长老们有时会聚在这里睡——呃，我是说，商讨大事！ 首先，我们来建一个仓库存放收集的东西。点右下角的建造按钮，打开建造列表。 点仓库图标，地图上就会出现它的虚影。图标旁的数字是建造需要的材料。 按住虚影拖到空地上，也可以直接点一块空地。地基变绿就能放，变红就得换个地方。 点底栏右上角的勾，定下位置。再派个村民到工地开工！"
+  en: "The building in front of me is the hub of our village, the chief's hut. this is where our cultured, sensitive... well this is where our chief lives anyway. first-rate chap, by the way, if a little unhinged. sometimes the elders gather here to sleep- errr, i mean discuss vital issues! First of all let's build a store for the things we gather. Tap the build button in the bottom right corner. Tap the store to see its outline. The numbers by its icon show the materials needed. Drag the outline or tap a spot. Green means it fits. Red means try somewhere else. Tap the tick on the bottom panel, then send a villager to build the store."
+tutorial.tut-orders:
+  zh-CN: "现在我们来试试指挥人。毕竟，有权不滥用，要权力有什么用？ 长按地图，等圆圈填满，拖个框把村民圈起来。松手就选中了。 点右边的加号，就能把他们存成一队。每人只能加入一队。 点队伍图标选中这队，再点一次就能找到他们。 想换人？重新框选，点已有的队伍，再点勾替换整队。 想解散，就长按队伍图标，再点勾。"
+  en: "Now let's try ordering some people about. after all, what's the point in having all this power if you can't abuse it? Hold the map until the ring fills. Drag a box around some villagers and let go. Tap a plus sign on the right to save a squad. Each villager can be in one squad. Tap the squad to select it. Tap again to find them on the map. To replace a squad, draw a new box, tap the squad and confirm with the tick. To disband a squad, hold its icon and tap the tick."
+tutorial.tut-find-people:
+  zh-CN: "再教你一招有用的，能帮你快速找到村民。 点右下角的号角，再点三人头像。瞧，村民都在下面这排了！ 左右滑动找人，点头像看详情。"
+  en: "Let me show you another useful thing, that will help you to find your villagers quickly. Tap the horn in the bottom right, then the three faces to see your villagers. Swipe along the row and tap a face to see that villager’s details."
+tutorial.kitchen-built:
+  zh-CN: "啊，厨房建好了！可惜锅不会自己做饭…… 选一名村民，再点厨房，就能派他去做饭。"
+  en: "Ah, the kitchen is ready! Pity the pots can’t cook for us… Select a villager, then tap the kitchen to send them to cook."
+tutorial.tut-call-to-arms:
+  zh-CN: "又是我！现在正好教你“全员备战”命令！ 这个命令会让你所有的村民拿起手边能找到的武器，在指定地点集合。 点右下角的号角，选“全员备战”。 拖动旗子选好集合地点，再点底栏的勾。"
+  en: "Me again! Time for a call to arms! Everyone will grab a weapon if they can and gather round. Tap the horn in the bottom right and choose “Call to arms”. Drag the flag to the meeting place, then tap the tick on the bottom panel."
+tutorial.do-better:
+  zh-CN: "还不错，但我们可以做得更好！想想怎么才能改进。 不过别担心，真正的战士都是在战火中磨砺出来的！是时候去闯荡世界了！ 点号角，选“集结”。拖旗选好地点，再点底栏的勾，能出动的战士就会在那里集合。 想让他们散开？再点号角，选带叉的旗子。"
+  en: "Not bad but we can do better! let's have a think about how we can improve it. don't worry though, real warriors are tempered in the fray! It's time to go and take on the world! Tap the horn and choose “Form up”. Drag the flag into position and tap the tick. All available warriors will gather there. To dismiss them, tap the horn again and choose the flag with a cross."
+tutorial.tut-send-back:
+  zh-CN: "吓人吧？我可不想惹他们……让他们回去干活吧！再点号角，选带叉的旗子就行。"
+  en: "Scary, aren’t they? I wouldn’t want to mess with them… To send them back to work, tap the horn again and choose the flag with a cross."
+tutorial.armoury-built:
+  zh-CN: "啊，军械库建好了，该荷枪实弹了！首先我们得找个人来管它。 选一个人，然后点一下军械库。 接着，在没选着人的时候再点一下军械库，下方的面板里就是这里能制造的武器。 点一下武器就多造一件，点减号就少造一件。数字是还在等着做的件数。"
+  en: "Ah the armoury is ready, it's time to lock and load! first of all we need to find someone to man it. select someone and then tap the armoury. With nobody selected, tap the armoury again to see which weapons you can make. Tap a weapon to add one, or the minus sign to remove one. The number shows how many are waiting."
+tutorial.shaman-intro:
+  zh-CN: "怎么样？ 我是萨满，我是神明在这里的代言人，这意味着我基本上想干什么就干什么，懂吧？ 这是我的圣所，我在这里治疗病人和伤员，不过我也可以在外面使用我的巫术。 我现在只会两种法术，不过随着神明越来越了解我，他们会教我更多。 “治疗”可以治愈人们，“防御”则让他们在战斗中少受伤害。 送伤员来圣所，我会按他们到达的先后挨个儿治疗。别催我，懂吧？ 也可以让我跑一趟。点圣所，选“治疗”，再点受伤的村民，点勾确认。 施放“防御”也一样。与神明沟通从来没这么轻松过！"
+  en: "Alright? i'm the shaman, i'm the gods' voice around here which means i get to do pretty much whatever i like, yeah? this is my sanctuary, where i heal the sick and wounded but i can also use my voodoo outside. I can only do two spells at the moment but as the gods get to know me they will show me more. 'healing' heals people and 'defence' means they get hurt less in combat. Send the wounded here. I’ll treat them in the order they arrive. Don’t rush me, yeah? Or I can go to them. Tap the sanctuary, choose “Healing”, tap a wounded villager and tap the tick. “Defence” works the same way. Talking to the gods has never been so easy!"

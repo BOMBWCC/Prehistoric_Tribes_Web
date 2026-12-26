@@ -50,7 +50,7 @@ import { finalizeLegacyEntity } from "../world/LegacyEntityFinalize";
 import { stepLegacySpriteLayerLoop } from "../../render/LegacySpriteLayerLoop";
 import { stepLegacySpriteLayerPredicateA, stepLegacySpriteLayerPredicateB } from "../../render/LegacySpriteLayerPredicates";
 import { stepLegacyEntityOverlayDraw } from "../../render/LegacyEntityOverlayDraw";
-import { stepLegacyAp, stepLegacyAj } from "../../ui/LegacyStateMachine";
+import { enterChiefSelection, stepLegacyAp, stepLegacyAj } from "../../ui/LegacyStateMachine";
 import { BLD_HP, BLD_KIND, BLD_OWNER, BLD_WORK, BLD_WORKER_HEAD, BLD_X, BLD_Y, UNIT_NAME, UNIT_NEXT_WORKER } from "../../core/DenseLayout";
 import { villagerName } from "../../story/StoryData";
 import { liveView } from "../../core/LegacyRuntimeState";
@@ -815,6 +815,11 @@ export function entityMove(rt: LegacyRuntimeState, action: number, id: number, i
 export function entityActionPrompt(rt: LegacyRuntimeState, ap: number, am: number, an: number): void {
   const game = rt.game;
   if (ap < 18 && (game.lInt === 0 || game.screen === 17 || game.choosingChief || game.uByte > 0)) return;
+  if (ap === 18 && game.choosingChief && rt.touchMap) {
+    // No transient dialogue state, selection snapshot or camera jump on touch.
+    stepEntityActionConfirmation(rt, true);
+    return;
+  }
   rt.beginEntityAction(ap, am, an);
 }
 
@@ -967,9 +972,10 @@ export function entityMoveCancel(rt: LegacyRuntimeState, id: number): void {
 }
 
 /** Execute f.ap() when f.ao() reaches Q=20 and copy its proven writes back. */
-export function stepEntityActionConfirmation(rt: LegacyRuntimeState): void {
+export function stepEntityActionConfirmation(rt: LegacyRuntimeState, chiefOnly = false): void {
   const state = rt.entityActionState;
-  stepLegacyAp({
+  const apply = chiefOnly ? enterChiefSelection : stepLegacyAp;
+  apply({
     state,
     dense: rt.denseState,
     packedBytes: rt.packedBytes,

@@ -151,7 +151,9 @@ export function personOps(rt: LegacyRuntimeState, id: number, x: number, y: numb
         touchSelected: touch ? selected : undefined,
         entityFocusFlag: g.entityFocusFlag, viewportOriginK: g.cameraRow, scrollA: g.cursorRow,
         viewportOriginI: g.cameraColumn, scrollY: g.cursorColumn, XByte: touch ? 0 : g.unitInBuilding, zAfCursorVFlag: g.zAfCursorVFlag,
-        frameLayoutL: g.selectedId, targetSlot: 0, c: g.missionFrame, timingCounterE: g.animStep, fCounter: g.animPhase,
+        // The original roster parks a green cross on its first adult. Touch
+        // succession marks only the chosen candidate, with the HUD's hat.
+        frameLayoutL: touch && g.choosingChief ? 0 : g.selectedId, targetSlot: 0, c: g.missionFrame, timingCounterE: g.animStep, fCounter: g.animPhase,
         dense: rt.denseState, colorTable: g.healthBarColorTable, xSlotTable: g.xSlotTable, byteTables: data.byteTables,
         gridC: rt.gridC, packedBytes: rt.packedBytes, packedOffsets: rt.packedOffsets,
       }, [recorder], {

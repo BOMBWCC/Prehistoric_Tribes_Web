@@ -157,7 +157,11 @@ function refreshHud(advance: boolean): void {
 }
 
 function render(): void {
-  if (uiLanguage !== runtime.language) { uiLanguage = runtime.language; translate(); }
+  if (uiLanguage !== runtime.language) {
+    uiLanguage = runtime.language;
+    document.documentElement.lang = languageFolder(uiLanguage);
+    translate();
+  }
   oldArt.where = showsFrameAs();
   paint();
   // f.run offsets 161..215: if ad:I or ae:I is set after the first paint, both

@@ -22,22 +22,98 @@
 - 回到主菜单要清理旧局消息（BUG-100）。启动图和开始菜单覆盖期间，浏览器按键不能操纵底下的旧菜单（BUG-101）。
 - 正常启动在 `initializeOriginalLoop` 后、首个游戏步前调用 `applyStartupPreferences`。调试启动保留原始入口。语言读 `pt.language`，音乐读 `pt.music`，默认英文静音。主菜单和局内设置统一通过 `toggleOption` 保存音乐。测试刷新偏好时使用真实启动，每条场景自带独立存储（BUG-102 至 104）。
 - [StoryHud](../web/src/StoryHud.ts)负责剧情、回话和结算。剧情暂停世界，在最后一页后的游戏步恢复镜头。村民回话先取文字，再确认并恢复地图（BUG-105）。结算根据画面 15 的 `mByte === -1` 和 `vInt === 71` 识别分数页，不能等旧画面的文字刷新（BUG-106）。翻页和重开选项共用 300 毫秒防连点间隔。切换界面用 `refreshHud(false)`，重开地图仍由游戏循环加载。
-- `web/src/TouchControls.ts` 识别点按、拖动和框选。`web/src/TouchMap.ts` 按村民编号和地图格下令。`web/src/Hud.ts` 负责面板、拖放反馈和确认。
+- `web/src/TouchControls.ts` 识别点按、拖动和框选。`web/src/TouchMap.ts` 按村民编号和地图格下令。`web/src/Hud.ts` 负责面板、放置反馈和确认。
 - 选择武器或对人施法时，`barMode` 与放建筑时一样都是 3。只有需要选地块时才创建 `preview`。否则，点屏幕正中的村民可能被当成拖动放置格。调试工具 `S.look` 也要遵守这个条件。
-- 仓库发武器以松手位置为准。选中圈只负责提示。手指从面板向上拖时经过地图下沿，视野应保持稳定。向下回拖至少 10 个 CSS 像素后，下沿才允许向下滚动。
-- 拖放建筑、集结旗与全员备战旗时，手指在屏幕边缘停住也要继续滚动，预览按新视野重新计算。手指移到资源栏或取消按钮上方时，落点受 `WideScreen.placementBounds` 限制。确认勾需要避开旗子和取消按钮（BUG-089）。
+- 仓库武器只用点选。未选人时点武器，底栏提示选人，点成年村民，再点勾发令或叉返回。滑动面板不能发令。单选村民后点仓库和武器直接发令。法术保留选人确认。
+- 放置建筑、集结旗和备战旗时，底栏显示一张图和一句提示。勾叉固定在底栏右上角。拖到可见地图的边缘后继续滚屏，不能让下沿藏在底栏后面。[WideScreen](../web/src/WideScreen.ts) 的 `placementBounds` 扣除安全区、112 像素底栏和 26 像素控件高度，供拖动及确认共同使用。预览中心移出可视区域时禁用确认，点勾后 [TouchMap](../web/src/TouchMap.ts) 再校验实际占地。见 BUG-089、090。
+- 旗帜预览用 `cSInt === 100` 和 `xOFlag` 区分备战、集结。地图旗与号角角标使用已生效的 `callToArmsActive` / `formUpActive`，点带叉图标取消。号角菜单可用高度小于 202 像素时排成两列，见 BUG-134。[放置专项](../web/tests/scenarios/placement.mjs)可用 `PLACEMENT_SHOTS` 指定截图目录。
 - 建造卡片和号角命令会在点击时选取当前列表中的项目，立即调用原有确认逻辑。用 E02a 检查预览是否仍要等待游戏步。军械库的增减直接写当前建筑对应的生产队列，保留 0 到 9 的限制。建筑面板的物品和命令按下标选取，拆除只在玩家确认后执行。
 - 名单和建筑面板按当前查看的村民编号确认。返回后不能从 `menuCursor` 补默认人选（BUG-093）。室外村民当场选中，室内村民收到出门命令后由 `TouchControls.afterStep` 等待最多 40 步，回到地图时选中。期间的新选择优先。
 - 取消放置时，建筑回建造列表，旗子直接回地图。关闭整个面板用 `closeToMap`，同时清除临时选择。暂停和恢复直接切换游戏状态，不能只切换菜单可见性（BUG-066）。
-- 编队按钮将队伍行号 2 或 3 直接交给 `stepGroupKey`。模拟按键回放才从数字键推算队伍。切队后紧接着点地，只有新队伍应收到命令（BUG-097）。
+- [TouchSquads](../web/src/ui/TouchSquads.ts) 用行 4 保留刚框选的成员，包括只框到一人。行 2、3 是两支保存的队伍，标记 909 + id 在框选期间可为 4，不能据此推断原队。建队或确认替换才写入并从另一行去重。召回、定位仍调用 `stepGroupKey(false, row)`，接着点地只给当前队下令（BUG-097）。
 - 暂停菜单用 `actionWFlag` 判断自定义存档，战役看 `tByte`。`wFlag` 只表示按键状态（BUG-096）。覆盖、读档和退出由 HUD 先确认，`pauseMenu` 再直接执行。覆盖失败时要恢复两种存档的原标记，保留读档入口（BUG-077）。
 - 界面关闭时还要检查 Pixi 人物上的选中标记。调用 `refreshSelection` 刷新当前画面，保留移动插值的起点与计时（BUG-095）。
+
+## 触屏误触与取消
+
+- 触屏框选用 `TouchMap.boxStart` 和 `boxEnd` 预览。调用 `stepAe` 会清空临时行 4，所以只在手指正常松开后调用，接着写范围并执行 `selectWindowUnits`。第二指点 × 或系统打断时丢弃预览，第二指落在地图上则转为双指缩放。不要把取消预览和清除已选队伍混在一起。
+- 地图按下和松开都检查位移，轻点容差为 8 个 CSS 像素。捕获丢失、系统取消、窗口失焦和页面隐藏都要结束当前手势，防止临时圈残留、滚动不停或松手补发命令。正常抬起后的捕获释放不能打断剩余的缩放手指。
+- [HUD](../web/src/Hud.ts) 按钮滑动达到 10 个 CSS 像素后取消长按和随后可能合成的点击。点地图关闭编队浮层时，要在事件到达地图前拦截。回归见 [cancel.mjs](../web/tests/scenarios/cancel.mjs)。
+
+## 寻路与工作效率
+
+- `TribeRuntime.stepSubsystemP` 先生成原路线，再由 [VillagerRoute](../web/src/sim/tribe/VillagerRoute.ts)按行走动画步数比较局部路线。只处理我方成年村民的普通移动、去工地、取料、返回和木石采集工负重交货。局部改路保留已选仓库、施工位、长途分段和实际走格碰撞检查。局部搜索只用已探索格，长度上限 24 格，最多展开 96 个节点。没有更快的可用路线就沿用原路线。
+- 采集工离仓去程保留原走法。缩短单趟有时会让第 1700 步增产、第 3400 步减产，改动后两处都要对照。自动交货在 `stepSubsystemN` 的 `onOther → onA(6)` 分支先选仓。最近仓库一圈都没有空位时才用 `chooseDeliveryStore` 搜索其他已建成的仓库，随后由 `subsystemG` 绑定目标。保留施工场地回退和手动改令。见 BUG-113、114。
+- [建筑工路线](../web/src/sim/tribe/VillagerRoute.ts)在局部搜索前先检查去工地和载货回工地的路线，去掉重复回到同一格的闭环。这一步也适用于超过 24 格的路线，保留原来的相邻格连接和目标。跨区双工地场景见 BUG-112。
+- [采集周期](../web/src/sim/units/LegacyEntityFollowup.ts)中，探测前模式 21、探测后模式 9 且动作帧为 0 才可能省略重复规划。工作姿势尚未复位时，寻路还负责复位动作。保留 808 的下一步判断。改动后用两张固定种子地图和八组采集工交货数据核对，特别留意 BUG-111 和沙漠关卡的 8 号村民。
+- [VillagerTraffic](../web/src/sim/tribe/VillagerTraffic.ts)只处理我方成年村民的普通移动命令。走格前沿直线最多看 7 格，若有迎面通行的村民且能安全让路，就在原路线中插入侧移和回到入口两个路点。沿用实际走格的占位检查，不增设存档字段。改这里时同时跑 BUG-108 和 BUG-109。
+- [多人场景](../web/tests/scenarios/traffic.mjs)检查改令、双工地取料和采集工交货。小屋工地有 1 个工位，仓库工地有 2 个。测两个建筑工同时取料用两座小屋，测同一工地协作用仓库。采集时要同时比较首批交货和固定时间内的库存净增量。
+- 用 [routes.mjs](../web/tests/scenarios/routes.mjs)分开比较每趟取料、卸料和最终完工时间。地图 11 的 12 个小屋布局都从同一状态独立启动。技能随机升级的时机影响施工时间，比较寻路优先看最后一次卸料。基准和对照见[开发日志](dev-log.md)。
+
+## 战斗 AI
+
+- 触屏命令在 [UiRuntime.stepLegacyA2](../web/src/ui/UiRuntime.ts) 写入。无固定职业的战士撤退时要更新返回点。走完当前格前，`UNIT_WORK_TARGET` 仍存着点选的敌人编号。[TribeRuntime](../web/src/sim/tribe/TribeRuntime.ts) 在 `onPositionProbe` 重新分类前复核其当前可见位置。不要跟随进入迷雾的目标，也不要覆盖后发的命令。
+- [附近扫描](../web/src/sim/tribe/LegacySubsystemNearbyMarkerLookup.ts)同优先级且同档的敌人再比距离平方。保留真正等距时的原顺序。自动选敌和手动点选分别测试。
+- [VillagerRoute](../web/src/sim/tribe/VillagerRoute.ts) 的 `approachEnemy` 处理我方成年人的近战 0、1 和投掷 5、6。以表 53 和各自的攻击范围判断第一处进攻格。同伴的预期落点只参与本次搜索，不占用 `gridC`。原路线没有冲突时要求更快，有冲突时允许多走不到两次直走的时间。比较时同时看伤亡、首次掉血、实际贴近人数和寻路次数。原始对照见[开发日志](dev-log.md)。
+- [战斗场景](../web/tests/scenarios/battle.mjs)默认 7 项。设 `BATTLE_MATRIX=1` 跑 20 组交战和 7 组指令及目标变化测试。可用 `BATTLE_SHOTS` 指定竖屏截图目录。
+
+## 批量派工
+
+- 号角里的名单、临时选择和已保存队伍共用 `.hud-group`。只有号角名单带四枚筛选键，空闲看工作、手持物、搬运和待执行命令，不按队伍排除。原版名单仍按当前 `r` 内负编号选人。详见[名单测试](../web/tests/scenarios/roster.mjs)。模拟横滑请在创建浏览器上下文时指定 `viewport`，中途改高度会影响 Chrome 模拟触摸滚动。
+- [WorkOrders](../web/src/ui/WorkOrders.ts)只处理多人触屏派工。资源目标保留玩家点的格子。工地人数上限查表 138 的 `(等级 - 1) × 26 + 工地种类`，含已下令、在途、场内和取料中的建筑工。多人先选空闲者，再比施工技能和距离。派工回执供逻辑验证，名单上不再叠加文字和勾。
+- 建筑工进场后可能从临时队伍移除。再次点同一工地时，名单里可能已没有施工者，要查实际占用。见 [BUG-120](bugs.md) 和[触屏派工场景](../web/tests/scenarios/dispatch.mjs)。用 `DISPATCH_SHOTS` 指定已有的截图目录。
+
+## 武器、编队与集结快捷操作
+
+- [GroupEquipment](../web/src/ui/GroupEquipment.ts) 对框选和编队（含一人队）采用相同规则。领取只派空手、未携货、能接令的成年人，卸货只派携货者。换掉已有武器用单选。投石每份用 5 石。
+- [orderStorePickup](../web/src/ui/LegacyZAg.ts) 只写目标与命令，空闲村民记下出发格，工人保留工作地点。多人同时领取不预留库存。由 [LegacyEntityResourceCost](../web/src/sim/units/LegacyEntityResourceCost.ts) 到仓时按实扣料，玩家的 44–49 号取货动作遇空仓也结束，避免反复等待。见 BUG-121。
+- 只有刚框选后能建队或替换。平时点队伍召回，再点定位，长按 450 毫秒请求解散。空框、双指缩放和取消保留原选。长按号角不再预览集结，普通按钮的长按说明已移除。用 `ROSTER_SHOTS` 输出界面截图。
+- [仓库场景](../web/tests/scenarios/equipment.mjs)覆盖双队争抢、单人队复工、携货和空手混编。设置 `BUILDING_SHOTS` 可输出仓库和建造相关截图。
+
+## 游戏状态提示
+
+- [通知](../web/src/Alerts.ts)观察原消息队列。3、4 号死亡事件按我方族长编号识别，5 号完工事件按落点查建筑图。箭头表示可定位。相同消息更新位置和图标，淡出时立即停止接收点按。
+- [触屏接任](../web/src/sim/units/UnitRuntime.ts)在 18 号提示直接复用 `enterChiefSelection`，绕过 Q=20 回话。保留原版按键分支。触屏地图屏蔽候选名单的 41 号十字特效。HUD 只追踪候选人编号，确认时由 `appointChief` 复核年龄、生命和名单，调用原任命逻辑。可用 `CHIEF_SHOTS` 指向已有目录，运行[通知专项](../web/tests/scenarios/notices.mjs)输出中英文截图。
+- [自定义地图](../web/src/StartMenu.ts)按 7–11 关顺序，读屏用原版 87–91 号标题。缩略图与 [HdArt](../web/src/render/HdArt.ts) 的整包预加载复用图片节点。重制缩略图用 `node web/scripts/map-previews.mjs /path/to/design/menu/processed/maps`，输入原 PNG，自动更新文件大小清单。无需运行会清空整个素材目录的全量导入。藤绳木框由 `node web/scripts/stone-ui.mjs` 生成。
+- [小地图](../web/src/MiniMap.ts)的画布和视野框共用居中容器，按框内可滚动区域的高度计算格子。地图 10 在短屏最容易露出两侧底板。设置 `MAP_SHOTS` 为已有目录，运行 `npm --prefix web run scenarios -- maps.mjs` 可输出选图、小地图和帮助截图。
+- [设置](../web/src/Settings.ts)和[帮助](../web/src/HelpCard.ts)复用三组头顶信息图标。中英文 4 章各 25 页。修改 `ui.json`、`help.json` 或 `story.json` 后运行 `node web/scripts/export-ui-review.mjs`。九段触屏教程按段名合并导出，允许中英文分页数不同。
+- [剧情与回话](../web/src/StoryHud.ts)共用兽皮和木框。剧情点击任意位置翻页，普通回话只有点气泡才关闭，50 步自动消失。底栏打开时回话上移，接任时清除。设置 `SPEECH_SHOTS` 为已有目录，运行 `npm --prefix web run scenarios -- speech.mjs` 输出截图。
+- [结算层](../web/src/StoryHud.ts)由 `buildEnd` 构建。胜负及得分页均只有点勾才翻页。`scoreBoard` 读双方短整数数组 19–24 项，点图标只改项目名与按下状态，不重新生成随机尾数。设置 `END_SHOTS` 为已有目录后运行 `npm --prefix web run scenarios -- results.mjs` 输出截图。
+- [开始菜单](../web/src/StartMenu.ts)的七个图标由 `options` 定义，关于页复用前四个图标对应的译文，作品说明与 [HelpCard](../web/src/HelpCard.ts) 共用两种语言 `help.json` 中唯一的 `id=about` 页。原字图仍在 `hd/menu/words`，生成预加载清单时跳过该目录。设置 `ENTRY_SHOTS` 为已有目录并运行 `npm --prefix web run scenarios -- entry.mjs` 输出截图。
+- [资源栏与旧菜单](ui-art-audit.zh-CN.md)已完成第十批。`.hud-bar::before` 与两角树叶共享 `--safe-top`，避免在地图下方再填色。旧横排列表只在没有对应触屏面板时使用左右键。设置 `EDGE_SHOTS` 为已有目录并运行 `npm --prefix web run scenarios -- edges.mjs` 可导出截图，旧入口由测试单独构造。
+- [随机操作](../web/tests/scenarios/monkey.mjs)按画面上可见的控件抽取。设置 `MONKEY_TRACE` 为已有目录后运行 `npm --prefix web run scenarios -- monkey.mjs` 可保留每步操作，未设置时遇到基准偏差会输出临时文件位置。复核时先比较首个不同点击，再看库存、建筑和最终数据，见 BUG-094、144。
+
+- 号角已去除人数、空闲快捷选人和未编队战士入口。建筑面板不提示缺人，放置不显示材料缺口。
+- [BuildingStatus](../web/src/ui/BuildingStatus.ts) 提供预览种类、总价和建筑图标索引。放置预览用 `mainArrays.r[game.menuCursor]` 取种类，`cSInt` 只校验地基。同一地基可能有多张卡。建造和升级分别查表 138 第 10–12 和 13–15 行，见 BUG-122、123。
+- [实际缺料](../web/src/sim/units/LegacyEntityResourceCost.ts) 在 shortOf 写入村民手举的材料种类，并给触屏版 9 号消息传入本趟所缺的库存编号。左上角通知区分木、石、骨，保留原来重复通知的间隔。见[状态场景](../web/tests/scenarios/status.mjs)。
+- [建筑入口](../web/src/sim/tribe/BuildingAdmission.ts) 在模拟层确认到门、核对容量后处理。健身房、靶场、PIA 中心满员即离开。圣所按到门顺序等候，改派离队，再次求医重新排队。等候顺序仅保存在当前对局内存中，读档后按再次到门的顺序建立。见[专项测试](../web/tests/scenarios/admission.mjs)和 BUG-132。
+
+## 游戏节奏与平衡
+
+- [L03a 开局对照](../web/tests/scenarios/balance.mjs)使用地图 11 初始库存。默认跑 8 游戏分钟，检查采集、扣料、建成军械库和领到武器。扩展模式共 36 局，每局输出一行 JSON。按 `name` 配对，末尾数字是进图后的随机数偏移。游戏时间从派工开始，500 步为 1 分钟。
+- `samples` 中的 `stock` 与累计增减 `income`、`spent` 依次为熟食、生食、木、石、骨。按步统计净变化，同一步的收支会互相抵消。`sites` 记录每座工地的放置与完工步，`waves` 只收集调度时带集结标记的存活敌人，`firstHit` 只计敌方部落实际命中我方村民或建筑。各项时间未达到时为 `null` 或无对应字段。
+- `easy`、`hard` 保留来袭，`quiet` 在简单难度下推迟来袭。三组各比较 `fixed` 保留两名建筑工和 `flex` 八座建筑全部完工后允许两人领武器。军械师和厨师要等到配对结束、人在室外再派工，见 BUG-119。原有 `npm --prefix web run pacing` 为补足木石的训练对照，L03 为真实触屏全流程，三者分开记录。
+
+## 性能基准
+
+- [性能场景](../web/tests/scenarios/performance.mjs)默认检查重复工作量、贴图上限和地块更新。测耗时和 JS 堆时用下方单路命令，避免和其他构建或测试争用 CPU。记录单步 P95、动画缓存写入、游戏结果与帧间隔。可用 `PERF_SHOTS` 指定截图目录。真机复测仍单列。
+- 地图静态缓存依赖地形、标记、建筑种类和等级、资源种类和外观。若给 [标记解析](../web/src/render/LegacyMapMarkerDispatch.ts)增加新的外观输入，也要更新 [PixiMap](../web/src/render/PixiMap.ts) 的变化检测。
 
 ## 本地验证
 
 在仓库根目录运行。场景测试使用本机 Chrome，完整手测清单见 [test-cases.md](../web/tests/test-cases.md)。
 
 ```sh
+npm --prefix web run scenarios -- roster.mjs cancel.mjs "pinch:" "real touch:" "holding horn" "box select" "squads:" --jobs 3
+npm --prefix web run scenarios -- placement.mjs "placing:" "rally /" --jobs 3
+npm --prefix web run scenarios -- admission.mjs status.mjs "help: all" "building panel: the upgrade" --jobs 3
+npm --prefix web run scenarios -- equipment.mjs "store:" "rally /" "squads:" --jobs 3
+npm --prefix web run scenarios -- dispatch.mjs "squads:" "several villagers:" --jobs 3
+BALANCE_REPORT=1 npm --prefix web run scenarios -- balance.mjs --jobs 3
+BATTLE_MATRIX=1 npm --prefix web run scenarios -- battle.mjs --jobs 2
+PERF_SOAK=1 npm --prefix web run scenarios -- "one hour unattended" --jobs 1
+PERF_REPORT=1 npm --prefix web run scenarios -- performance.mjs --jobs 1
+ROUTE_REPORT=1 npm --prefix web run scenarios -- routes.mjs traffic.mjs delivery.mjs
 npm --prefix web run scenarios -- "story:" "win:" "lose:" "campaign: the opening"
 npm --prefix web run scenarios -- boot.mjs storage
 npm --prefix web run scenarios -- start.mjs "start menu:" "campaign: the opening" "custom:"

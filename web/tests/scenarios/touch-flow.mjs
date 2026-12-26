@@ -1,3 +1,4 @@
+import { dragBox } from "../squad-helpers.mjs";
 // Play through connected HUD actions without giving the simulation a tick between taps.
 async function camp(t) {
   if (process.env.MENU_SHOTS) await t.page.addStyleTag({ content: 'pre[aria-label] { display: none !important }' });
@@ -92,8 +93,8 @@ export default [
       const { a, b } = await camp(t);
       const start = await t.eval(() => T.ui().frame);
       for (const [v, row] of [[a, 2], [b, 3]]) {
-        await tile(t, v.x, v.y);
-        await tap(t, ".hud-squad.plus");
+        await dragBox(t, v);
+        await tap(t, `[data-squad="${row - 1}"].plus`);
         t.expect.equal(await team(t), row);
         await close(t);
       }

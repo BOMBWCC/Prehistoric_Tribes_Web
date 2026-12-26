@@ -1,7 +1,8 @@
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
-import { ui } from "./text/UiText";
+import { missionKey, setLabel, ui } from "./text/UiText";
 import { ZH_LANGUAGE } from "./text/LegacyZhText";
 import { savedMusic, toggleOption } from "./Settings";
+import { loadHelp } from "./HelpCard";
 import { hdArt } from "./render/HdArt";
 import type { WideScreen } from "./WideScreen";
 
@@ -15,7 +16,7 @@ import type { WideScreen } from "./WideScreen";
  * - CAMPAIGN / CUSTOM: CONTINUE / NEW GAME when that mode has a save, else straight on; NEW GAME asks
  *   the original's "... will be lost! continue?" (YES / NO); then EASY / HARD; custom then the map;
  *   custom is open from the start (user 2026-11-03; the original wanted the tutorial passed first);
- * - ABOUT: empty for now;
+ * - ABOUT: menu legend and credits from the guide;
  * - language flag and sound at the top right, back at the bottom right, on every page but the
  *   splash and the loading bar. The loading bar takes at least LOADING_MS (user: entering the game
  *   is so quick it feels abrupt) and until every HD picture is loaded (BUG-057, user 2026-11-03:
@@ -26,8 +27,8 @@ import type { WideScreen } from "./WideScreen";
 
 const ART = "hd/menu/";
 const LANGUAGE_KEY = "pt.language";
-/** One row per language: the stored code, the art folder (flag-<art>.webp, words/<art>/), and the
- *  original's language list row. Adding a language is a row here plus its pictures. */
+/** One row per language: the stored code, the flag (flag-<art>.webp), and the
+ *  original's language list row. The menu icons are language-independent. */
 const LANGUAGES = [
   { code: "en", art: "en", row: 0 },
   { code: "zh", art: "cn", row: ZH_LANGUAGE },
@@ -36,10 +37,6 @@ const LOADING_MS = 1500;
 /** Where each cloud is on its way across at the start, in seconds of its drift (styles.css). */
 const CLOUD_START_S = [100, 75, 30, 60];
 const MAPS = 5; // the custom maps, q 7..11 (the original's Q 9 list)
-/** Each map card's picture and, until it has loaded, its main colour (the picture's average). */
-const MAP_PICTURE = (index: number) => `${ART}maps/map-${index + 1}.webp`;
-const MAP_COLOURS = ["#257479", "#938412", "#449415", "#449515", "#469514"];
-
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* not kept */ } };
 
@@ -106,22 +103,56 @@ export function attachStartMenu(
   let difficulty: 1 | 2 = 1;
   let loadingStart = 0;
   let pending: StartPlan | null = null;
+  // Start these before the full art queue. Reuse the decoded nodes on
+  // return from difficulty selection or on a language change.
+  const previews = Array.from({ length: MAPS }, (_, i) => {
+    const image = hdArt.menuPreview(i + 1);
+    image.className = "start-map-picture";
+    image.alt = "";
+    image.draggable = false;
+    return image;
+  });
   void hdArt.preloadAll();
 
   const language = () => LANGUAGES.find((l) => l.row === runtime.language) ?? LANGUAGES[0];
   const picture = (name: string, cls: string) => `<img class="${cls}" src="${ART}${name}" alt="" draggable="false">`;
 
-  const button = (cls: string, label: string, html: string, onClick: () => void) => {
+  const button = (cls: string, label: string, html: string, onClick: () => void, values?: Record<string, string | number>) => {
     const element = document.createElement("button");
     element.type = "button";
     element.className = cls;
-    element.setAttribute("aria-label", label);
+    setLabel(element, label, values);
     element.innerHTML = html;
     element.addEventListener("click", onClick);
     return element;
   };
-  const word = (key: string, onClick: () => void) =>
-    button("start-item", key, picture(`words/${language().art}/${key}.webp`, "start-word"), onClick);
+  const message = (key: string, tag: "span" | "p" = "p") => {
+    const text = document.createElement(tag);
+    text.className = "start-text";
+    text.textContent = ui(key);
+    return text;
+  };
+  const options = {
+    campaign: ["start.campaign", "menu-scroll"],
+    custom: ["start.custom", "cmd-map", "glyph-settings"],
+    about: ["start.about", "menu-info"],
+    continue: ["start.continue", "glyph-save", "resume-arrow"],
+    newgame: ["start.newgame", "cmd-map", "squad-plus"],
+    easy: ["start.easy", "spear"],
+    hard: ["start.hard", "spear", "spear", "spear"],
+  } as const;
+  type Option = keyof typeof options;
+  const glyph = (key: Option) => {
+    const [, ...art] = options[key];
+    return `<span class="start-glyph ${key}">` +
+      art.map(name => `<img src="hd/ui/${name}.webp" alt="" draggable="false">`).join("") + "</span>";
+  };
+  const item = (key: Option, onClick: () => void) => {
+    const [label] = options[key];
+    const control = button("start-item", label, glyph(key), onClick);
+    if (key === "easy" || key === "hard") control.append(message(label, "span"));
+    return control;
+  };
 
   const go = (next: Page) => { if (page) history.push(page); show(next); };
   const back = () => show(history.pop() ?? "main");
@@ -153,33 +184,50 @@ export function attachStartMenu(
     show(page!);
   };
 
-  const message = (key: string) => {
-    const text = document.createElement("p");
-    text.className = "start-text";
-    text.textContent = ui(key);
-    return text;
-  };
-  const column = (...items: HTMLElement[]) => {
+  const group = (cls: string, ...items: HTMLElement[]) => {
     const element = document.createElement("div");
-    element.className = "start-column";
+    element.className = cls;
     element.append(...items);
     return element;
   };
+  function about(): HTMLElement {
+    const panel = document.createElement("section");
+    panel.className = "start-about";
+    setLabel(panel, "start.about");
+    const title = document.createElement("h2");
+    title.textContent = ui("start.about");
+    const legend = document.createElement("div");
+    legend.className = "start-legend";
+    for (const key of ["campaign", "custom", "continue", "newgame"] as const) {
+      const entry = document.createElement("span");
+      entry.innerHTML = glyph(key);
+      entry.append(ui(options[key][0]));
+      legend.append(entry);
+    }
+    const body = document.createElement("p");
+    panel.append(group("start-about-content", title, legend, body));
+    // The same credits as the in-game guide. A language switch or Back detaches
+    // the panel, so a slow response can only update its own copy.
+    void loadHelp(runtime.language).then(help => {
+      const credits = help.sections.flatMap(section => section.pages).find(p => p.id === "about");
+      if (!credits) throw new Error("Missing credits");
+      title.textContent = credits.title;
+      body.textContent = credits.text;
+    }).catch(() => { body.textContent = ui("a11y.helpUnavailable"); });
+    return panel;
+  }
+
   const mapCard = (index: number) => {
-    const badge = Array.from(String(index + 1), (c) => `<img src="hd/ui/digit-${c}.webp" alt="">`).join("");
-    const card = button("start-map", ui("start.map", { n: index + 1 }),
-      `<img class="start-map-picture" src="${MAP_PICTURE(index)}" alt="" draggable="false"><span class="start-map-number">${badge}</span>`,
-      () => start(false, index));
-    card.style.background = MAP_COLOURS[index] ?? "";
-    // Fades in once loaded (preloaded below, so usually at once).
-    const shot = card.querySelector<HTMLImageElement>(".start-map-picture")!;
-    if (shot.complete && shot.naturalWidth > 0) shot.classList.add("loaded");
-    else shot.addEventListener("load", () => shot.classList.add("loaded"), { once: true });
+    const n = index + 1;
+    const card = button("start-map", "start.map",
+      `<span class="start-map-number"><img src="hd/ui/digit-${n}.webp" alt=""></span>`,
+      () => start(false, index), { n, name: ui(missionKey(87 + index)) });
+    const preview = previews[index]!;
+    // Retry a failed early fetch when the player actually visits the list.
+    if (preview.complete && !preview.naturalWidth) preview.src = preview.src;
+    card.prepend(preview);
     return card;
   };
-  // The map cards' pictures load while the splash and the menus are up (user, 2026-10-23), so the
-  // map page does not open on empty cards.
-  for (let i = 0; i < MAPS; i += 1) new Image().src = MAP_PICTURE(i);
 
   /** The clouds over the cloudless sky (user 2026-10-28, UI design 2026-10-29): a CSS drift, each
    *  cloud started where it would be by now, so a new page does not put them back. */
@@ -217,31 +265,41 @@ export function attachStartMenu(
       return;
     }
 
-    if (next === "main") layer.append(column(word("campaign", () => choose(false)), word("custom", () => choose(true)), word("about", () => go("about"))));
-    else if (next === "mode") layer.append(column(word("continue", () => start(true)), word("newgame", () => go("question"))));
+    if (next === "main") layer.append(group("start-options",
+      item("campaign", () => choose(false)),
+      item("custom", () => choose(true)),
+      item("about", () => go("about")),
+    ));
+    else if (next === "mode") layer.append(group("start-options", item("continue", () => start(true)), item("newgame", () => go("question"))));
     else if (next === "question") {
-      layer.append(column(message(custom ? "confirm.save" : "confirm.newCampaign"), word("yes", () => go("difficulty")), word("no", back)));
+      const choices = document.createElement("div");
+      choices.className = "start-choices";
+      choices.append(
+        button("start-choice", "a11y.yes", '<img src="hd/ui/btn-tick.webp" alt="">', () => go("difficulty")),
+        button("start-choice", "a11y.no", '<img src="hd/ui/btn-x.webp" alt="">', back),
+      );
+      layer.append(group("start-warning", message(custom ? "confirm.save" : "confirm.newCampaign"), choices));
     }
     else if (next === "difficulty") {
       const pick = (level: 1 | 2) => () => { difficulty = level; if (custom) go("maps"); else start(false); };
-      layer.append(column(word("easy", pick(1)), word("hard", pick(2))));
+      layer.append(group("start-options", item("easy", pick(1)), item("hard", pick(2))));
     } else if (next === "maps") {
       const list = document.createElement("div");
       list.className = "start-maps";
       for (let i = 0; i < MAPS; i += 1) list.append(mapCard(i));
       layer.append(list);
     } else if (next === "about") {
-      layer.insertAdjacentHTML("beforeend", `<div class="start-column">${picture(`words/${language().art}/about.webp`, "start-word")}</div>`);
+      layer.append(about());
     }
 
     const corner = document.createElement("div");
     corner.className = "start-corner";
     corner.append(
-      button("start-round", ui("a11y.language"), picture(`flag-${language().art}.webp`, ""), nextLanguage),
-      button("start-round", ui(game.eByte !== 0 ? "a11y.soundOn" : "a11y.soundOff"), picture(game.eByte !== 0 ? "sound-on.webp" : "sound-off.webp", ""), toggleMusic),
+      button("start-round", "a11y.language", picture(`flag-${language().art}.webp`, ""), nextLanguage),
+      button("start-round", game.eByte !== 0 ? "a11y.soundOn" : "a11y.soundOff", picture(game.eByte !== 0 ? "sound-on.webp" : "sound-off.webp", ""), toggleMusic),
     );
     layer.append(corner);
-    if (next !== "main") layer.append(button("start-back", ui("a11y.back"), picture("back.webp", ""), back));
+    if (next !== "main") layer.append(button("start-back", "a11y.back", picture("back.webp", ""), back));
   }
 
   /** The loading bar: fills over LOADING_MS at the least, as far as the pictures are loaded (most of

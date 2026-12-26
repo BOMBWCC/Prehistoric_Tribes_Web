@@ -1,3 +1,4 @@
+import { orderStorePickup } from "./LegacyZAg";
 import type { Tile } from "../TouchMap";
 import type { LegacyRuntimeState } from "../core/LegacyRuntimeState";
 import { toJavaByte } from "../core/LegacyRuntimeState";
@@ -40,7 +41,7 @@ import { stepLegacyStateT, type LegacyStateTInput } from "./LegacyStateT";
 import { stepLegacyByteActionQueue } from "./LegacyByteActionQueue";
 import { stepLegacySelectionFlags } from "./LegacySelectionFlags";
 import { stepLegacyAk, stepLegacyAl, stepLegacyAm, stepLegacyAo, stepLegacyAq, stepLegacyAs, stepLegacyAt, stepLegacyAu, stepLegacyAv, stepLegacyAw, stepLegacyAx, stepLegacyAy, stepLegacyAz, stepLegacyAA, stepLegacyAB, stepLegacyAC, stepLegacyAi, stepLegacyAKViewport, stepLegacyAL, resetLegacyAM, stepLegacyAOMap, stepLegacyMapEntry, stepLegacyAPPrefix, stepLegacyAQAudio, type LegacyAkCallbacks, type LegacyAmInput, type LegacyAqState, type LegacyAtState, type LegacyAiInput, type LegacyAOMapInput, type LegacyAPPrefixInput, type LegacyAQAudioInput, type LegacyMapEntryCallbacks } from "./LegacyStateMachine";
-import { BLD_KIND, BLD_X, BLD_Y, UNIT_DIRECTION, UNIT_FLAGS, UNIT_HAPPINESS, UNIT_HP, UNIT_ORDER, UNIT_RECORD, UNIT_SPEED, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE, UNIT_WORK_TARGET } from "../core/DenseLayout";
+import { BLD_KIND, BLD_X, BLD_Y, UNIT_DIRECTION, UNIT_FLAGS, UNIT_HAPPINESS, UNIT_HOME_X, UNIT_HOME_Y, UNIT_HP, UNIT_JOB_TYPE, UNIT_ORDER, UNIT_RECORD, UNIT_SPEED, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE, UNIT_WORK_TARGET } from "../core/DenseLayout";
 import { liveView } from "../core/LegacyRuntimeState";
 import { stepSubsystemStateCommand, subsystemBC, subsystemTenSlotReleaseEntity } from "../sim/tribe/TribeRuntime";
 import { entityDeathCleanup, finalizeEntity, placeEntity, stepEntityActionConfirmation, stepEntityRemoval } from "../sim/units/UnitRuntime";
@@ -956,10 +957,7 @@ export function stepLegacyX(rt: LegacyRuntimeState, tile?: Tile): void {
   }
 
   if (g.cSInt < 0) {
-    dense[UNIT_TARGET_X + g.cRInt] = dense[BLD_X + g.qCounter] ?? 0;
-    dense[UNIT_TARGET_Y + g.cRInt] = dense[BLD_Y + g.qCounter] ?? 0;
-    dense[UNIT_TYPE + g.cRInt] = 43 - g.cSInt;
-    dense[UNIT_ORDER + g.cRInt] = 3;
+    orderStorePickup(dense, g.cRInt, dense[BLD_X + g.qCounter], dense[BLD_Y + g.qCounter], -g.cSInt - 1, !!rt.touchMap);
     return;
   }
 
@@ -1157,6 +1155,14 @@ export function stepLegacyA2(rt: LegacyRuntimeState, target: number, source: num
     dense[7777 + target] = 0;
   }
 
+  // The old attack location doubles as an idle fighter's return point. A new
+  // ground order must replace it even when the order arrives mid-stride.
+  const type = dense[UNIT_TYPE + target];
+  if (order && source === 0 && target >= 1 && target <= 50 && dense[UNIT_JOB_TYPE + target] === 69 &&
+      (type === 0 || type === 1 || type === 5 || type === 6) && !g.callToArmsActive && !g.formUpActive) {
+    dense[UNIT_HOME_X + target] = x;
+    dense[UNIT_HOME_Y + target] = y;
+  }
   dense[UNIT_TARGET_X + target] = x;
   dense[UNIT_TARGET_Y + target] = y;
   dense[UNIT_FLAGS + target] = (dense[UNIT_FLAGS + target] ?? 0) & 223;

@@ -88,26 +88,22 @@ export default [
     },
   },
   {
-    name: "chief: when the chief dies a new one is chosen by a tap and the tick over them, then a notice",
+    name: "chief: when the chief dies a new one is chosen by a tap and the bottom tick, then a notice",
     async run(t) {
       const s = await start(t);
       await t.eval((id) => S.set(id, { AGE: 99 }), s.chief);
       await t.until(() => T.ui().choosingChief, { max: 8000, chunk: 100, what: "choosing a new chief" });
-      // "<name> is dead" and the villagers' words come first: tap them away.
-      for (let i = 0; i < 40 && !(await t.visible(".hud-prompt")); i += 1) {
-        if (await t.visible(".story-hud")) await t.page.evaluate(() => document.querySelector(".story-hud").click());
-        await t.step(20);
-      }
-      t.expect.ok(await t.visible(".hud-prompt"), "the chief prompt");
+      t.expect.ok(await t.visible(".hud-chief-prompt"), JSON.stringify(await t.eval(() => T.ui())));
+      t.expect.ok(!(await t.visible(".story-hud")), "no death dialogue");
+      const frame = await t.eval(() => T.ui().frame);
+      await t.step(20);
+      t.expect.ok((await t.eval(() => T.ui().frame)) > frame, "play continues");
       const pick = await t.eval(() => T.villagers().find((v) => v.age >= 12 && !v.inside));
       await t.tapTile(pick.x, pick.y);
       t.expect.ok(await t.visible(".hud-villager"), "their villager panel");
-      t.expect.ok(await t.visible(".hud-chief-mark"), "the chief's head and tick over them");
-      // ✕ only closes the panel: the choice goes on.
-      await t.tap(".hud-sheet-close", 2);
-      t.expect.ok(!(await t.visible(".hud-villager")) && (await t.visible(".hud-prompt")), "the panel closed, the prompt back");
-      t.expect.ok(await t.eval(() => T.ui().choosingChief), "still choosing");
-      await t.tap(".hud-chief-mark");
+      t.expect.ok(await t.visible(".hud-chief-mark"), "the chief's hat over them");
+      t.expect.ok(!(await t.visible(".hud-sheet-close")), "no cancel");
+      await t.tap(".hud-chief-confirm");
       await t.until((id) => T.ui().chief === id && !T.ui().choosingChief, { arg: pick.id, max: 200, what: "the new chief" });
       // "<name> is the chief now" (ui.json chief.chosen); the hat stays a moment, then goes.
       t.expect.ok(await t.eval(() => [...document.querySelectorAll(".notice")].some((n) => /当上了族长|is the chief now/.test(n.textContent))), "the new chief's notice");

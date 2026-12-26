@@ -1,4 +1,4 @@
-import { BLD_KIND, BLD_X, BLD_Y, UNIT_ORDER, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE } from "../core/DenseLayout";
+import { BLD_KIND, BLD_X, BLD_Y, UNIT_HOME_X, UNIT_HOME_Y, UNIT_JOB_TYPE, UNIT_X, UNIT_Y, UNIT_ORDER, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE } from "../core/DenseLayout";
 /**
  * Direct translation of `private void ag()` (bytecode/f-javap.txt offsets
  * 0..334, line 23027) -- `af()`'s own tail dispatcher, reached from several
@@ -30,21 +30,32 @@ export type LegacyZAgCallbacks = {
   readonly onL?: (value: number) => void;
 };
 
+/** Shared by individual, legacy group and touch orders.
+ * Only the simulation may exchange held items or debit the store on arrival. */
+export function orderStorePickup(dense: Int8Array, id: number, x: number, y: number, code: number, touch = false): void {
+  // Preserve a worker's job destination. Idle villagers return to the
+  // tile they left, even if they had wandered away from their home.
+  if (touch && code <= 5 && dense[UNIT_JOB_TYPE + id] === 69 && dense[UNIT_ORDER + id] === 0) {
+    dense[UNIT_HOME_X + id] = dense[UNIT_X + id];
+    dense[UNIT_HOME_Y + id] = dense[UNIT_Y + id];
+  }
+  dense[UNIT_TARGET_X + id] = x;
+  dense[UNIT_TARGET_Y + id] = y;
+  dense[UNIT_TYPE + id] = 44 + code;
+  dense[UNIT_ORDER + id] = code === 29 ? 2 : 3;
+}
+
 export function stepLegacyZAg(state: LegacyZAgState, callbacks: LegacyZAgCallbacks = {}): void {
   if ((state.dense[BLD_KIND + state.qCounter] ?? 0) !== 6) return;
 
   // The store may be off screen when the player picks a weapon.
   const x = state.useStorePosition ? state.dense[BLD_X + state.qCounter]! : state.yByte + state.IByte;
   const y = state.useStorePosition ? state.dense[BLD_Y + state.qCounter]! : state.AByte + state.KByte;
-  let action = 3;
-  if ((state.r[state.as] ?? 0) === 29) action = 2;
+  const code = state.r[state.as] ?? 0;
 
   if (state.kByte > 0) {
     const id = state.kByte;
-    state.dense[UNIT_TARGET_X + id] = x;
-    state.dense[UNIT_TARGET_Y + id] = y;
-    state.dense[UNIT_TYPE + id] = 44 + (state.r[state.as] ?? 0);
-    state.dense[UNIT_ORDER + id] = action;
+    orderStorePickup(state.dense, id, x, y, code, state.useStorePosition);
     callbacks.onSelectionReset?.(false, true, false, true);
     state.wByte = 1;
   } else if (state.FByte !== -1) {
@@ -69,10 +80,7 @@ export function stepLegacyZAg(state: LegacyZAgState, callbacks: LegacyZAgCallbac
     let cursor = 0;
     while (row && (row[cursor] ?? 0) > 0) {
       const id = row[cursor] ?? 0;
-      state.dense[UNIT_TARGET_X + id] = x;
-      state.dense[UNIT_TARGET_Y + id] = y;
-      state.dense[UNIT_TYPE + id] = 44 + (state.r[state.as] ?? 0);
-      state.dense[UNIT_ORDER + id] = action;
+      orderStorePickup(state.dense, id, x, y, code, state.useStorePosition);
       cursor += 1;
     }
     callbacks.onSelectionReset?.(true, true, false, false);

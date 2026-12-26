@@ -806,6 +806,8 @@ export function stepMapEntry(rt: LegacyRuntimeState, q: number, placementCallbac
 
 /** Raw f.aM() allocation reset wired to the existing field-shaped arrays. */
 export function resetMapEntryAllocation(rt: LegacyRuntimeState, q: number): void {
+  // A new map or a restored save can reuse both building and unit IDs.
+  rt.touchMap?.admission?.clear();
   const state = {
     uFlag: rt.game.boxSelecting,
     tFlag: rt.game.inputT,

@@ -15,33 +15,61 @@
     "map": "Mini map"
   },
   "chief": {
+    "dead": "Chief {name} has died",
     "prompt": "Tap a grown-up villager to make them chief",
     "adultsOnly": "Only a grown-up can be chief",
     "chosen": "{name} is the chief now"
   },
+  "roster": {
+    "all": "All villagers",
+    "idle": "Idle villagers",
+    "armed": "Armed villagers",
+    "children": "Children"
+  },
   "confirm": {
+    "replaceSquad": "Replace squad {n} with the selected villagers?",
+    "disbandSquad": "Disband squad {n}?",
     "demolish": "Demolish? Are you sure?",
     "load": "Current game data will be lost! Continue?",
     "save": "Previous save data will be lost! Continue?",
     "quit": "Any unsaved data will be lost! Quit anyway?",
-    "newCampaign": "All campaign saves will be lost! Continue?"
+    "newCampaign": "All campaign saves will be lost! Continue?",
+    "transfer": "From squad {n}: {count} moving, {left} left."
+  },
+  "hints": {
+    "fighters": "Select fighters outside squads",
+    "autoEquip": "Match available weapons to skills",
+    "assigned": "Order received",
+    "shortage": "Still needed: {resource} × {count}",
+    "health": "Health",
+    "food": "Fullness",
+    "energy": "Energy",
+    "queue": "Queued: {count}"
   },
   "hud": {
     "aim": "{item}: tap a villager",
-    "squad": "Squad {n}"
+    "squad": "Squad {n}, members: {count}"
   },
   "settings": {
     "music": "Music",
     "hints": "Hints",
     "overhead": "Above heads",
-    "overheadAll": "All villagers ›",
-    "overheadSelected": "Selected ›",
-    "overheadHurt": "When hurt ›",
+    "overheadAll": "All villagers",
+    "overheadSelected": "Selected",
+    "overheadHurt": "When hurt",
     "zoom": "View size",
     "zoomTiles": "About {columns} × {rows} tiles"
   },
   "start": {
-    "map": "Map {n}"
+    "rotate": "Turn your phone upright to play.",
+    "campaign": "Campaign",
+    "custom": "Custom",
+    "about": "About",
+    "continue": "Continue",
+    "newgame": "New game",
+    "easy": "Easy",
+    "hard": "Hard",
+    "map": "Map {n}, {name}"
   },
   "buildings": {
     "armoury": "Armoury",
@@ -104,6 +132,9 @@
     "saveFailed": "Not enough memory to save game."
   },
   "panel": {
+    "dragBuilding": "Drag to place, tap ✓",
+    "dragFlag": "Drag the flag, tap ✓",
+    "boxSelect": "Drag to select villagers",
     "placeBuilding": "Place the building.",
     "selectVillager": "Select a villager.",
     "selectPlace": "Select a place.",
@@ -159,6 +190,7 @@
     "total": "Total score"
   },
   "a11y": {
+    "game": "Prehistoric Tribes game",
     "people": "Population",
     "food": "Food",
     "wood": "Wood",
@@ -177,7 +209,7 @@
     "place": "Place",
     "makeChief": "Make chief",
     "cancelBox": "Cancel box selection",
-    "newSquad": "Save the selected as a squad",
+    "newSquad": "Save as squad {n}",
     "replaceSquad": "Replace: the selected become this squad",
     "disbandSquad": "Disband this squad",
     "language": "Language",

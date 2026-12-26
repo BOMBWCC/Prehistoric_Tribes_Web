@@ -49,6 +49,8 @@ export type LegacySubsystemNearestBuildingInput = {
 };
 
 export type LegacySubsystemNearestBuildingCallbacks = {
+  /** Web automatic delivery only. Never offer unfinished stores to the route comparison. */
+  readonly chooseStore?: (preferred: number, stores: readonly number[]) => number;
   readonly onClamp?: (value: number, min: number, max: number) => number;
 };
 
@@ -68,6 +70,7 @@ export function stepLegacySubsystemNearestBuilding(
   let bestDistance = 1000000;
   let bestId = 0;
   let fallback = arg1 === 6;
+  const stores = arg1 === 6 && u === 0 && callbacks.chooseStore ? [] as number[] : undefined;
   if (out) out.h = false;
 
   for (let z = u * 30 + 1; z <= (u + 1) * 30; z += 1) {
@@ -91,6 +94,7 @@ export function stepLegacySubsystemNearestBuilding(
       if ((state[BLD_WORKERS + z] ?? 0) >= threshold && arg1 !== 6) continue;
     }
 
+    if (buildingKind === 6) stores?.push(z);
     const width = packedBytes[tableBase + 104 + buildingKind] ?? 0;
     const height = packedBytes[tableBase + 130 + buildingKind] ?? 0;
     const dx = (state[BLD_X + z] ?? 0) + Math.trunc(width / 2) - (state[v] ?? 0);
@@ -110,6 +114,10 @@ export function stepLegacySubsystemNearestBuilding(
     return false;
   }
 
+  if (stores && stores.length > 1 && callbacks.chooseStore) {
+    const chosen = callbacks.chooseStore(bestId, stores);
+    if (stores.includes(chosen)) bestId = chosen;
+  }
   const winningKind = state[BLD_KIND + bestId] ?? 0;
   const width = packedBytes[tableBase + 104 + winningKind] ?? 0;
   const height = packedBytes[tableBase + 130 + winningKind] ?? 0;

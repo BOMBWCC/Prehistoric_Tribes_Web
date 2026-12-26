@@ -118,11 +118,16 @@ canvas.pixi-map {
   padding: 0;
   overflow: visible;
   box-sizing: border-box;
-  border: 3px solid #3c220c;
-  border-radius: 16px;
-  background: #bfb04d;
-  box-shadow: inset 0 3px 0 #d9cc6e, 0 6px 0 rgba(43, 29, 14, 0.45);
+  border: 3px solid transparent;
+  background: none;
+  filter: drop-shadow(0 5px 2px #190b0499);
   color: #3c220c;
+}
+
+/* The transparent border preserves the original measurement of the content area.
+   Paint a full stone slab behind it, keeping the bevel at its natural size. */
+.card, .hud-sheet, .hud-prompt {
+  border-image: url("/hd/ui/stone-panel.webp") 16 fill / 16px round;
 }
 
 .card::backdrop {
@@ -279,6 +284,23 @@ canvas.pixi-map {
   object-fit: contain;
 }
 
+.help-symbols:not([hidden]) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin: 14px auto 6px;
+  height: 56px;
+}
+.help-symbols > img { width: 40px; height: 40px; object-fit: contain; }
+.help-symbols span {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  background: url("/hd/ui/plate-normal.webp") center / contain no-repeat;
+}
+.help-icon[hidden] { display: none; }
+
 .help-content h2 {
   margin: 0;
   text-align: center;
@@ -289,6 +311,7 @@ canvas.pixi-map {
   margin: 10px 0 0;
   font: 550 16px/1.45 system-ui, sans-serif;
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
 .help-nav:not([hidden]) {
@@ -317,174 +340,210 @@ canvas.pixi-map {
 }
 
 .help-nav button:active { transform: translateY(2px); }
-.help-nav img { display: block; width: 100%; transform: rotate(-90deg); }
-.help-nav .help-prev img { transform: rotate(90deg); }
+.help-nav img { display: block; width: 100%; }
+.help-next img, .hud-action.next img { rotate: -90deg; }
+.help-prev img, .hud-action.prev img { rotate: 90deg; }
 
 @media (max-width: 359px) {
   .card.help form { padding-inline: 14px; }
   .help-page { font-size: 15px; }
 }
 
-/* E: the settings: the plate (44) at the top in the middle, rows of 48 (icon 40, words 17, control). */
+/* Each row is identified by its picture. The native controls keep keyboard and
+   screen reader support, with a 44px touch area even for the small stone knob. */
+.card.settings {
+  width: 284px;
+}
 .card.settings .plate {
-  left: calc(50% - 22px);
-  top: 18px;
-  width: 44px;
-  height: 44px;
+  left: calc(50% - 25px);
+  top: 13px;
+  width: 50px;
+  height: 50px;
 }
-
-.card.settings .rows {
+.settings .rows {
   position: relative;
+  padding: 71px 24px 49px;
   display: grid;
-  gap: 8px;
-  padding: 76px 20px 58px;
+  gap: 5px;
 }
-
-.card.settings label {
+.settings .row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  font: 700 17px/1.2 system-ui, sans-serif;
+  justify-content: space-between;
+  min-height: 52px;
+  gap: 8px;
 }
-
-.card.settings label > img {
+.settings .row > img {
   width: 40px;
   height: 40px;
   object-fit: contain;
 }
-
-.card.settings label > span {
-  flex: 1;
-  display: grid;
-  gap: 2px;
+.settings .sound-off,
+.settings .row:has(input:not(:checked)) .sound-on {
+  display: none;
 }
-
-.card.settings output {
-  font: 600 12px/1.2 system-ui, sans-serif;
-  color: #5f5039;
+.settings .row:has(input:not(:checked)) .sound-off {
+  display: block;
 }
-
-.card.settings input[type="checkbox"] {
+.settings input {
   appearance: none;
-  position: relative;
-  width: 54px;
-  height: 30px;
   margin: 0;
-  border: 2px solid #3c220c;
-  border-radius: 15px;
-  background: #8a7b3a;
+  padding: 0;
+  border: 0;
   cursor: pointer;
+  background: none;
+  image-rendering: pixelated;
 }
-
-.card.settings input[type="checkbox"]::after {
+.settings input[type="checkbox"] {
+  --knob: left;
+  --track: url("/hd/ui/switch-off.webp");
+  width: 92px;
+  height: 44px;
+  margin-right: 26px;
+  background: url("/hd/ui/stone-knob.webp") var(--knob) center / 40px 40px no-repeat,
+              var(--track) center / 92px 36px no-repeat;
+}
+.settings input[type="checkbox"]:checked {
+  --knob: right;
+  --track: url("/hd/ui/switch-on.webp");
+}
+.settings .modes {
+  display: flex;
+  gap: 6px;
+}
+.settings .modes label {
+  position: relative;
+  width: 44px;
+  height: 44px;
+}
+.settings .modes input {
+  width: 100%;
+  height: 100%;
+  background: url("/hd/ui/plate-normal.webp") center/contain no-repeat;
+}
+.settings .modes input:checked {
+  background-image: url("/hd/ui/plate-pressed.webp");
+}
+.settings .modes img, .help-symbols span img {
+  position: absolute;
+  inset: 7px;
+  width: 30px;
+  height: 30px;
+  pointer-events: none;
+}
+.settings .modes .corners, .help-symbols .corners {
+  inset: 5px;
+  width: 34px;
+  height: 34px;
+}
+.settings .modes label:has(:checked)::after {
   content: "";
   position: absolute;
-  left: 2px;
-  top: 2px;
-  width: 22px;
-  height: 22px;
-  box-sizing: border-box;
-  border: 2px solid #3c220c;
-  border-radius: 11px;
-  background: #fff3c4;
+  right: -3px;
+  bottom: -3px;
+  width: 21px;
+  height: 21px;
+  background: url("/hd/ui/btn-tick.webp") center/contain no-repeat;
+  pointer-events: none;
 }
-
-.card.settings input[type="checkbox"]:checked {
-  background: #6bb236;
+.settings .zoom {
+  display: grid;
+  justify-items: center;
 }
-
-.card.settings input[type="checkbox"]:checked::after {
-  left: auto;
-  right: 2px;
+.settings output {
+  margin-top: -4px;
+  color: #432509;
+  font: 800 14px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
-
-.card.settings select {
+.settings input[type="range"] {
+  width: 144px;
+  height: 44px;
+  background: url("/hd/ui/zoom-track.webp") center / 100% 17px no-repeat;
+}
+.settings input[type="range"]::-webkit-slider-thumb {
   appearance: none;
-  border: 0;
-  background: transparent;
-  color: #3c220c;
-  font: 700 15px/1 system-ui, sans-serif;
-  text-align: right;
-  cursor: pointer;
+  width: 34px;
+  height: 34px;
+  background: url("/hd/ui/stone-knob.webp") center/contain no-repeat;
+}
+.settings input[type="range"]::-moz-range-thumb {
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: url("/hd/ui/stone-knob.webp") center/contain no-repeat;
+}
+@media (max-width: 310px), (max-height: 440px) {
+  .settings .rows { padding: 52px 12px 32px; gap: 0; }
+  .settings .row { min-height: 46px; }
+  .card.settings .plate { top: 0; }
 }
 
-.card.settings input[type="range"] {
-  width: 96px;
-  accent-color: #6bb236;
-}
-
-/* The notice feed (phase 3): under the top bar on the left, at most three lines, newest at the
-   bottom. Each a pill (UI design "提示与消息" C, 2026-10-27): dark brown, gold edge, its icon in a
-   light disc, cream words; › on one with a place (a tap goes there); an attack red-edged, blinking. */
+/* Stone notices below the resource bar. Leave the right edge free for squads. */
 .notice-feed {
   position: absolute;
-  top: calc(var(--hud-panels-bottom, 56px) + 6px);
-  left: 12px;
-  max-width: calc(100% - 24px);
+  top: calc(var(--hud-panels-bottom, 56px) + 24px);
+  left: 8px;
+  max-width: calc(100% - 70px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 3px;
   pointer-events: none;
 }
 
 .notice {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   max-width: 100%;
-  height: 36px;
+  min-height: 44px;
   box-sizing: border-box;
-  padding: 0 12px 0 4px;
-  border: 2px solid #c9a350;
-  border-radius: 18px;
-  background: rgba(43, 29, 14, 0.82);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
-  color: #fff3c4;
-  font: 700 15px/1 system-ui, sans-serif;
-  white-space: nowrap;
-  opacity: 1;
+  padding: 7px 13px;
+  border: 0;
+  background: transparent;
+  border-image: url("/hd/ui/stone-panel.webp") 16 fill / 10px stretch;
+  color: #392006;
+  font: 800 15px/1.2 system-ui, sans-serif;
+  overflow-wrap: anywhere;
   transition: opacity 0.6s ease;
   animation: notice-in 0.2s ease-out;
 }
 
-.notice > span:not(.notice-icon):not(.notice-go) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .notice-icon {
+  position: relative;
   flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 14px;
-  background: rgba(255, 243, 196, 0.16);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 30px;
+  height: 30px;
 }
 
 .notice-icon img {
-  width: 24px;
-  height: 24px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 
-.notice-go {
-  margin-left: -2px;
-  font: 800 16px/1 system-ui, sans-serif;
-  color: #ffd34d;
+.notice-icon .badge {
+  position: absolute;
+  width: 19px;
+  height: 19px;
+  right: -7px;
+  bottom: -3px;
 }
 
-button.notice {
+.notice-go {
+  width: 15px;
+  height: 19px;
+  object-fit: contain;
+}
+
+button.notice:not(.leaving) {
   pointer-events: auto;
   cursor: pointer;
 }
 
 .notice.attack {
-  border-color: #ff5a3c;
-  box-shadow: 0 0 10px rgba(255, 90, 60, 0.85);
+  color: #701600;
   animation: notice-in 0.2s ease-out, notice-blink 0.5s steps(1) 0.2s 6 alternate;
 }
 
@@ -506,7 +565,7 @@ button.notice {
 
 @keyframes notice-blink {
   to {
-    background: #8e2412;
+    filter: drop-shadow(0 0 4px #ff5021);
   }
 }
 
@@ -552,18 +611,6 @@ button.notice {
 
 
 
-.hud-tip {
-  position: absolute;
-  transform: translateY(-50%);
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: rgba(43, 29, 14, 0.9);
-  color: #fff6d8;
-  font: bold 14px/1.2 sans-serif;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
 /* Left of the function button: cancel, place, left / right -- whichever applies. */
 .hud-actions {
   position: absolute;
@@ -576,51 +623,36 @@ button.notice {
 .hud .hud-action {
   width: 48px;
   height: 48px;
-  border-radius: 50%;
   padding: 0;
-  font: bold 20px/1 sans-serif;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
-}
-
-.hud .hud-action.cancel {
-  color: #b3261e;
-}
-
-/* The tick that places a building, kept at its footprint's corner (Hud.ts). */
-.hud-place {
-  position: absolute;
-  z-index: 2;
-  width: 40px;
-  height: 40px;
   border: 0;
   background: none;
+}
+
+.hud-action img, .menu-corner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-action:active img, .menu-corner:active img, .card .corner:active img {
+  transform: translateY(2px) scale(.94);
+}
+
+.hud .hud-place {
+  position: absolute;
   padding: 0;
-  touch-action: none;
-  cursor: pointer;
+  border: 0;
+  background: transparent;
 }
 
-.hud-place[hidden] {
-  display: none;
-}
-
-.hud-place:focus-visible {
-  outline: 2px solid #f5f400;
-  outline-offset: 2px;
-}
-
-/* Choosing a chief (Hud.ts; UI design "选族长", 2026-10-29): the chief's hat over the candidate, a
-   tick at its bottom right that makes them chief. */
+/* The hat tracks the candidate without intercepting a tap on another villager. */
 .hud-chief-mark {
   position: absolute;
   z-index: 5;
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 28px;
   transform: translate(-50%, -100%);
-  border: 0;
-  background: none;
-  padding: 0;
-  touch-action: none;
-  cursor: pointer;
+  pointer-events: none;
 }
 
 .hud-chief-mark[hidden] {
@@ -628,27 +660,15 @@ button.notice {
 }
 
 .hud-chief-mark .hat {
-  width: 44px;
-  height: 38px;
+  width: 100%;
+  height: 100%;
   filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45));
-}
-
-.hud-chief-mark .tick {
-  position: absolute;
-  right: -22px;
-  bottom: -18px;
-  width: 32px;
-  height: 32px;
-  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
 }
 
 /* Confirmed: the hat stays a moment over the new chief, then fades (Hud.ts CROWNED_MS). */
 .hud-chief-mark.crowned {
   pointer-events: none;
   animation: chief-hat-fade 1.8s ease-in forwards;
-}
-.hud-chief-mark.crowned .tick {
-  display: none;
 }
 @keyframes chief-hat-fade {
   0%, 60% { opacity: 1; }
@@ -693,39 +713,37 @@ button.notice {
 /* Choosing a new chief (Hud.ts): a prompt under the bar and the panels. */
 /* A prompt while choosing a chief or aiming an item (UI design "提示与消息" D, 2026-10-27): a panel
    at the bottom like the sheet, icon 44 and words 18 in the middle of its 112. */
-.hud-prompt {
+.hud-prompt,
+.hud-sheet {
   position: absolute;
   left: 0;
   right: 0;
   bottom: calc(-1 * var(--hud-safe-bottom, 0px));
   height: calc(112px + var(--hud-safe-bottom, 0px));
   box-sizing: border-box;
-  border-top: 3px solid #3c220c;
-  border-radius: 16px 16px 0 0;
-  background: #bfb04d;
-  box-shadow: inset 0 3px 0 #d9cc6e, 0 -3px 0 rgba(60, 34, 12, 0.35);
+  border-top-width: 3px;
+  border-top-style: solid;
+  border-top-color: transparent;
   pointer-events: auto;
 }
 
-.hud-prompt[hidden] {
-  display: none;
-}
-
-.hud-prompt .deco {
+.hud-prompt .deco, .hud-sheet .deco {
   position: absolute;
   pointer-events: none;
 }
 
-.hud-prompt .deco.bottom {
-  left: 0;
-  top: 77px;
-  width: 100%;
+.hud-prompt .deco.bottom, .hud-sheet .deco.bottom {
+  left: 5px;
+  bottom: 5px;
+  width: calc(100% - 10px);
+  height: 34px;
 }
 
-.hud-prompt .deco.top {
-  left: -2px;
-  top: -22px;
-  width: 300px;
+.hud-prompt .deco.top, .hud-sheet .deco.top {
+  left: 0;
+  top: -24px;
+  width: min(300px, calc(100% - 105px));
+  height: 42px;
 }
 
 .hud-prompt-line {
@@ -761,10 +779,8 @@ button.notice {
   pointer-events: auto;
   position: absolute;
   padding: 0;
-  border: 2px solid #5b4a2a;
-  border-radius: 50%;
-  background: rgba(232, 217, 160, 0.95);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  border: 0;
+  background: none;
   touch-action: none;
   cursor: pointer;
 }
@@ -785,32 +801,7 @@ button.notice {
   font: bold 24px/1 sans-serif;
 }
 
-.menu-corner.yes {
-  color: #1d6b25;
-}
-
-.menu-corner.back {
-  color: #b3261e;
-}
-
-
 /* The item being aimed, over the chosen villager's head. */
-/* The villager a dragged weapon would go to (Hud.ts): the selection ring's colours. */
-.hud-drag-ring {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  box-sizing: border-box;
-  border: 2px solid #5de05d;
-  outline: 1px solid #14500f;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 5;
-}
-
-.hud-drag-ring[hidden] {
-  display: none;
-}
-
 .hud-pick-marker {
   position: absolute;
   transform: translate(-50%, -100%);
@@ -829,11 +820,21 @@ button.notice {
   right: 0;
   height: 44px;
   box-sizing: border-box;
-  padding: 3px 50px 0 8px;
+  padding: 3px 54px 0 8px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  background: linear-gradient(#bfb04d, #bfb04d) top / 100% 18px no-repeat;
+  pointer-events: none;
+}
+
+/* Stretch only the unbroken upper half of the original strip into the inset.
+   Overlap the full image by 2px to keep the lower edge sharp at every zoom. */
+.hud-bar::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--safe-top)) 0 auto;
+  height: calc(var(--safe-top) + 17px);
+  background: url("/hd/ui/bar-bg.webp") center top / 100% 200% no-repeat;
   pointer-events: none;
 }
 
@@ -852,7 +853,7 @@ button.notice {
 
 .hud-bar-deco {
   position: absolute;
-  top: calc(-6px - var(--hud-bar-top, 0px));
+  top: calc(-6px - var(--safe-top));
   width: 86px;
 }
 
@@ -897,6 +898,21 @@ button.notice {
   margin-right: -1px;
 }
 
+/* Budget room for 99/99 and four 3-digit counters to the left of pause. */
+@media (max-width: 400px) {
+  .hud-bar {
+    padding-inline: 5px 54px;
+    display: grid;
+    grid-template-columns: 1.45fr repeat(4, 1fr);
+    column-gap: 2px;
+  }
+  .hud-count { gap: 1px; }
+  .hud-count > img { width: 5vw; height: 5vw; }
+  .hud-count.people > img { height: 6vw; }
+  .hud-count span, .hud-count.people span { min-width: 0; }
+  .hud-count span img { height: 3.85vw; }
+}
+
 .hud .hud-menu-button,
 .hud .hud-menu-item {
   position: absolute;
@@ -906,12 +922,26 @@ button.notice {
 }
 
 .hud .hud-menu-button {
-  z-index: 8;
-  top: 2px;
+  z-index: 9;
+  top: 1px;
   right: 6px;
-  width: 34px;
-  height: 34px;
+  width: 46px;
+  height: 46px;
+  filter: drop-shadow(1px 2px 1px #200f0599);
 }
+
+.hud-menu-button::before, .hud-menu-button::after {
+  content: "";
+  position: absolute;
+  width: 21px;
+  height: 18px;
+  z-index: 1;
+  background: url("/hd/ui/vine-knot.webp") center/contain no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.hud-menu-button::before { top: -1px; left: -3px; }
+.hud-menu-button::after { bottom: -1px; right: -3px; transform: rotate(180deg); }
 
 .hud-menu-button img,
 .hud-menu-item img {
@@ -923,12 +953,17 @@ button.notice {
 }
 
 .hud-menu-button .glyph {
-  left: 6px;
-  top: 6px;
-  width: 22px;
-  height: 22px;
+  left: 11px;
+  top: 9px;
+  width: 24px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
+.hud-menu-button .resume { left: 13px; }
 
+.hud-menu-button:not(.open) .resume,
+.hud-menu-button.open .pause,
 .hud-menu-button .down,
 .hud-menu-item .down {
   display: none;
@@ -953,30 +988,63 @@ button.notice {
   transform: translateY(1.5px);
 }
 
+/* Only the artwork falls. Keep each touch target at its final coordinates,
+   including on the first frame; closing the menu cancels all motion. */
 .hud-menu {
   position: absolute;
-  z-index: 6;
-  top: 33px;
-  right: 4px;
-  width: 56px;
-  box-sizing: border-box;
-  padding: 18px 0 8px;
+  z-index: 8;
+  top: 47px;
+  right: 0;
+  width: 58px;
+  /* Five 46px plates and five links up to 13px. Leave 4px below the last plate. */
+  height: min(295px, calc(100% - 51px));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  border: 2px solid #3c220c;
-  border-top: 0;
-  border-radius: 0 0 12px 12px;
-  background: #bfb04d;
-  box-shadow: 0 3px 0 rgba(60, 34, 12, 0.55);
+  justify-content: space-between;
   pointer-events: auto;
+  filter: drop-shadow(1px 3px 1px #200f0599);
 }
+
+/* Include the link below the pause button when spacing the plates. */
+.hud-menu::before { content: ""; }
 
 .hud .hud-menu-item {
   position: relative;
   width: 46px;
   height: 46px;
+  z-index: calc(5 - var(--step));
+}
+
+.hud-menu-item .pendant {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 50% -13px;
+}
+
+.hud-menu-item .pendant::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: -17px;
+  width: 40px;
+  height: 22px;
+  background: url("/hd/ui/vine-links.webp") center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hud-menu:not([hidden]) .pendant {
+    animation: drop-stone 90ms ease-out calc(var(--step) * 16ms) backwards;
+  }
+}
+@keyframes drop-stone {
+  0% { opacity: 0; transform: translateY(-46px); }
+  35% { opacity: 1; }
+  78% { transform: translateY(2px); }
+  100% { transform: translateY(0); }
 }
 
 .hud-menu-item .glyph {
@@ -1011,8 +1079,8 @@ button.notice {
 .hud .hud-cmd,
 .hud .hud-cmd-item,
 .hud .hud-squad,
-.hud .hud-squad-action,
 .hud .hud-sheet-close,
+.hud .hud-chief-confirm,
 .hud .hud-card {
   position: absolute;
   padding: 0;
@@ -1024,7 +1092,7 @@ button.notice {
 .hud-fab img,
 .hud-cmd img,
 .hud-cmd-item img,
-.hud-squad-action img,
+.hud-chief-confirm img,
 .hud-sheet-close img {
   position: absolute;
   left: 0;
@@ -1060,6 +1128,35 @@ button.notice {
   height: 72%;
 }
 
+/* Both pairs sit across the upper-right corner of the bottom stone slab. */
+.hud-placement { z-index: 2; }
+.hud-placement .hud-prompt-line .icon { width: 54px; height: 54px; }
+.hud .hud-place,
+.hud .hud-fab.placing,
+.hud .hud-fab.is-tick,
+.hud-fab.is-tick:not([hidden]) ~ .hud-actions {
+  z-index: 3;
+  bottom: calc(var(--hud-bottom) - 21px);
+  right: 9px;
+}
+.hud .hud-place,
+.hud .hud-fab.is-tick {
+  right: 59px;
+}
+.hud .hud-place,
+.hud .hud-fab.placing,
+.hud .hud-fab.is-tick,
+.hud-fab.is-tick:not([hidden]) ~ .hud-actions .cancel {
+  width: 44px;
+  height: 44px;
+}
+.hud .hud-fab.placing img,
+.hud .hud-fab.is-tick img {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .hud .hud-fab:disabled {
   opacity: 0.45;
 }
@@ -1080,16 +1177,15 @@ button.notice {
   height: 64%;
 }
 
-.hud .hud-cmd.lit {
-  box-shadow: 0 0 0 3px #ffe27a, 0 0 16px 6px rgba(255, 210, 60, 0.85);
-}
-
 .hud-cmd .badge {
-  left: -6px;
-  top: -6px;
-  width: 24px;
-  height: 24px;
-  filter: drop-shadow(0 0 2px #3c220c);
+  left: -10px;
+  top: -9px;
+  width: 30px;
+  height: 30px;
+  padding: 3px;
+  box-sizing: border-box;
+  background: url("/hd/ui/plate-normal.webp") center/contain no-repeat;
+  filter: drop-shadow(0 2px 1px #3c220c);
 }
 
 .hud-cmd .badge[hidden] {
@@ -1100,18 +1196,30 @@ button.notice {
 .hud-cmd-shade[hidden],
 .hud-squads[hidden],
 .hud-squad[hidden],
-.hud-squad-pop[hidden],
-.hud-squad-action[hidden],
 .hud-sheet[hidden] {
   display: none;
 }
 
+/* Measure the room above the horn after the safe insets and resource strip. */
+.hud-cmd-menu {
+  position: absolute;
+  inset: 56px 29px calc(var(--hud-bottom, 0px) + 154px) 0;
+  container-type: size;
+}
+
 .hud .hud-cmd-item {
-  right: 29px;
-  bottom: calc(var(--hud-bottom, 0px) + 154px + var(--i) * 52px);
+  right: 0;
+  bottom: calc(var(--i) * 52px);
   width: 46px;
   height: 46px;
   border-radius: 50%;
+}
+
+@container (height < 202px) {
+  .hud .hud-cmd-item:nth-child(n+3) {
+    right: 52px;
+    bottom: calc((var(--i) - 2) * 52px);
+  }
 }
 
 .hud .hud-cmd-item.active {
@@ -1121,7 +1229,7 @@ button.notice {
 .hud-cmd-item:active,
 .hud-cmd:active,
 .hud-squad:active,
-.hud-squad-action:active,
+.hud-chief-confirm:active,
 .hud-sheet-close:active {
   transform: translateY(1px) scale(0.94);
 }
@@ -1135,162 +1243,110 @@ button.notice {
 
 .hud-squads {
   position: absolute;
-  right: 8px;
-  top: 41%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  right: 6px;
+  top: clamp(55px, 41%, calc(100% - 290px));
+  display: grid;
+  grid-template-rows: repeat(2, 52px);
   gap: 12px;
 }
 
-.hud .hud-squad {
+.hud .hud-squad, .hud .hud-filter {
   position: relative;
+  border: none;
+  padding: 0;
   width: 50px;
   height: 50px;
+  background: url("/hd/ui/plate-normal.webp") center/contain no-repeat;
+  filter: drop-shadow(1px 2px 1px #220e03a8);
 }
-
+.hud .hud-squad.active, .hud .hud-filter[aria-pressed=true],
+.hud .hud-squad:active, .hud .hud-filter:active {
+  background-image: url("/hd/ui/plate-pressed.webp");
+  filter: drop-shadow(0 0 2px #fffba4) drop-shadow(0 0 3px #ffbc24);
+}
 .hud-squad .head {
   position: absolute;
-  left: 6px;
-  top: 5px;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-}
-
-.hud-squad .count {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  height: 18px;
-  padding: 1px 3px;
-  box-sizing: border-box;
-  border-radius: 9px;
-  background: #3c220c;
-  display: flex;
-  align-items: center;
-}
-
-.hud-squad .count img {
-  height: 14px;
-  margin-right: -1px;
-}
-
-.hud .hud-squad.active .head {
-  box-shadow: 0 0 0 3px #fff36a;
-}
-
-.hud .hud-squad.held {
-  transform: scale(1.12);
-  filter: drop-shadow(0 0 6px #fff36a);
-}
-
-.hud .hud-squad.plus {
-  width: 46px;
-  height: 46px;
-  box-sizing: border-box;
-  border: 2px dashed #fff3c4;
-  border-radius: 50%;
-  background: rgba(60, 34, 12, 0.35);
-}
-
-.hud-squad.plus .head {
-  left: 4px;
-  top: 3px;
-  width: 34px;
-  height: 34px;
-  opacity: 0.45;
-  filter: grayscale(1) brightness(1.6);
-}
-
-.hud-squad.plus b {
-  position: absolute;
-  right: -6px;
-  bottom: -6px;
-  width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: #5e9e2e;
-  border: 2px solid #3c220c;
-  color: #fff;
-  font: 700 17px/16px system-ui, sans-serif;
-  text-align: center;
-}
-
-.hud-squad-pop {
-  position: absolute;
-  transform: translateY(-50%);
-  display: flex;
-  gap: 4px;
-  padding: 2px 4px;
-  border-radius: 24px;
-  background: rgba(60, 34, 12, 0.82);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
-  pointer-events: auto;
-}
-
-.hud-squad-pop::after {
-  content: "";
-  position: absolute;
-  right: -9px;
-  top: 50%;
-  margin-top: -7px;
-  border-top: 7px solid transparent;
-  border-bottom: 7px solid transparent;
-  border-left: 9px solid rgba(60, 34, 12, 0.82);
-}
-
-.hud .hud-squad-action {
-  position: relative;
-  width: 44px;
-  height: 44px;
-}
-
-.hud-squad-action img {
-  left: 8px;
-  top: 8px;
-  width: 28px;
-  height: 28px;
-}
-
-/* The bottom sheet and its build list. */
-.hud-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(-1 * var(--hud-safe-bottom, 0px));
-  height: calc(112px + var(--hud-safe-bottom, 0px));
-  box-sizing: border-box;
-  border-top: 3px solid #3c220c;
-  border-radius: 16px 16px 0 0;
-  background: #bfb04d;
-  box-shadow: inset 0 3px 0 #d9cc6e, 0 -3px 0 rgba(60, 34, 12, 0.35);
-  pointer-events: auto;
-}
-
-.hud-sheet .deco {
-  position: absolute;
-  pointer-events: none;
-}
-
-.hud-sheet .deco.bottom {
-  left: 0;
-  top: 77px;
-  width: 100%;
-}
-
-.hud-sheet .deco.top {
-  left: -2px;
-  top: -22px;
-  width: 300px;
-}
-
-.hud .hud-sheet-close {
-  right: 10px;
-  top: -20px;
   width: 36px;
   height: 36px;
+  inset: 6px 6px auto auto;
+  object-fit: contain;
+}
+.hud-squad .number {
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  height: 19px;
+  filter: drop-shadow(1px 1px 1px #240e04);
+}
+.hud-squad .count {
+  position: absolute;
+  right: -3px;
+  bottom: -6px;
+  width: 32px;
+  height: 20px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: url("/hd/ui/squad-hide.webp") center/contain no-repeat;
+}
+.hud-squad .count img { height: 14px; }
+.hud-squad.plus .head { filter: grayscale(1) sepia(.8); opacity: .6; }
+.hud-squad .add, .hud-squad.plus .count { display: none; }
+.hud-squad.plus .add {
+  display: block;
+  position: absolute;
+  width: 25px;
+  height: 25px;
+  bottom: -4px;
+  right: -3px;
+  image-rendering: pixelated;
+}
+
+.hud-filters {
+  position: absolute;
+  left: 12px;
+  top: -39px;
+  display: flex;
+  gap: 6px;
+}
+.hud .hud-filter { width: 44px; height: 44px; }
+.hud-filter img { width: 34px; height: 34px; object-fit: contain; }
+.hud-filter[aria-pressed=true] img { transform: translateY(1px); }
+.hud-filter[aria-pressed=true]::before {
+  content: "";
+  position: absolute;
+  inset: -3px auto auto -3px;
+  width: 19px;
+  height: 17px;
+  background: url("/hd/ui/vine-knot.webp") center/contain no-repeat;
+  image-rendering: pixelated;
+}
+.hud-no-members { margin: auto; }
+.hud-no-members img { height: 22px; }
+.hud-squad-question {
+  font-size: clamp(15px, 4vw, 18px);
+  line-height: 1.2;
+}
+.hud-squad-question small {
+  display: block;
+  margin-top: 5px;
+  font-size: .9em;
+  font-weight: 600;
+}
+.hud-actions.boxing {
+  z-index: 2;
+  right: 9px;
+  bottom: calc(var(--hud-bottom) - 21px);
+}
+.hud-actions.boxing .cancel { width: 44px; height: 44px; }
+
+/* The two stone buttons sit above the scrollable contents. */
+.hud .hud-sheet-close, .hud .hud-sheet-tick, .hud .hud-chief-confirm {
+  right: 9px;
+  top: -26px;
+  width: 44px;
+  height: 44px;
+  z-index: 1;
 }
 
 .hud-sheet-list {
@@ -1367,6 +1423,8 @@ button.notice {
 }
 
 .hud-card .cost .n {
+  width: 18px;
+  justify-content: flex-end;
   display: flex;
 }
 
@@ -1377,9 +1435,10 @@ button.notice {
 
 .hud-sheet-dots {
   position: absolute;
+  z-index: 1;
   left: 0;
   right: 0;
-  top: 106px;
+  top: 96px;
   display: flex;
   justify-content: center;
   gap: 6px;
@@ -1387,14 +1446,16 @@ button.notice {
 }
 
 .hud-sheet-dots i {
-  width: 7px;
-  height: 7px;
-  border-radius: 4px;
-  background: rgba(60, 34, 12, 0.3);
+  width: 10px;
+  height: 9px;
+  background: url("/hd/ui/stone.webp") center/contain no-repeat;
+  opacity: .72;
 }
 
 .hud-sheet-dots i.on {
-  background: #3c220c;
+  opacity: 1;
+  transform: scale(1.35);
+  filter: brightness(1.6);
 }
 
 /* The building panel in the bottom sheet (Hud.ts, round 3). */
@@ -1431,7 +1492,7 @@ button.notice {
 }
 
 .hud .hud-item {
-  touch-action: pan-x; /* .hud button's none would stop the row's sideways scroll (BUG-076); going up is the store's drag */
+  touch-action: pan-x; /* .hud button's none would stop the row's sideways scroll (BUG-076) */
   position: relative;
   flex: none;
   width: 52px;
@@ -1442,6 +1503,7 @@ button.notice {
 }
 
 .hud-item img {
+  -webkit-user-drag: none;
   position: absolute;
   left: 3px;
   top: 3px;
@@ -1486,15 +1548,13 @@ button.notice {
 .hud-item .fewer {
   position: absolute;
   left: -4px;
-  bottom: -4px;
+  bottom: 1px;
   display: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #2b1a0a;
-  color: #fff2b0;
-  font: bold 18px/22px sans-serif;
-  text-align: center;
+  width: 28px;
+  height: 28px;
+  background: url("/hd/ui/stone-minus.webp") center/18px auto no-repeat,
+    url("/hd/ui/plate-normal.webp") center/contain no-repeat;
+  image-rendering: pixelated;
 }
 
 .hud-item.some .fewer {
@@ -1536,6 +1596,8 @@ button.notice {
 }
 
 .hud .hud-item .cost .n {
+  width: 14px;
+  justify-content: flex-end;
   position: static;
   filter: none;
 }
@@ -1571,10 +1633,7 @@ button.notice {
 
 .hud .hud-sheet-tick {
   position: absolute;
-  right: 54px;
-  top: -20px;
-  width: 36px;
-  height: 36px;
+  right: 59px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1651,7 +1710,7 @@ button.notice {
 .start-logo {
   position: absolute;
   left: 50%;
-  top: calc(env(safe-area-inset-top) + 11vh);
+  top: calc(var(--safe-top) + 11vh);
   width: calc(80 * var(--unit));
   transform: translateX(-50%);
 }
@@ -1661,8 +1720,12 @@ button.notice {
   width: calc(84 * var(--unit));
 }
 
+.start-menu[data-page="maps"] {
+  --map-title-top: calc(var(--safe-top) + max(62px, 7dvh));
+}
+
 .start-menu[data-page="maps"] .start-logo {
-  top: calc(env(safe-area-inset-top) + 7vh);
+  top: var(--map-title-top);
   width: calc(62 * var(--unit));
 }
 
@@ -1688,44 +1751,227 @@ button.notice {
   border-radius: 8px;
 }
 
-.start-column {
+/* A leafy rail with two or three hanging stones. The button, including
+   its difficulty caption, is the touch target. */
+.start-options, .start-warning, .start-about {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 52%;
-  transform: translateY(-50%);
+  left: 50%;
+  top: calc(47% + var(--safe-top) / 2 - env(safe-area-inset-bottom) / 2);
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.start-options {
+  --tile: min(27vw, 14dvh, 120px);
+  gap: calc(.045 * var(--tile) + 8px);
+  padding: calc(.54 * var(--tile)) calc(.09 * var(--tile)) 0;
+}
+
+.start-menu:is([data-page="mode"], [data-page="difficulty"]) .start-options {
+  --tile: min(32vw, 15dvh, 126px);
+  gap: calc(.22 * var(--tile));
+}
+
+.start-options::before,
+.start-options::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(.26 * var(--tile));
+  border-image: url("/hd/ui/menu-rail.webp") 0 20 fill / 0 34px stretch;
+  pointer-events: none;
+}
+
+.start-options::after {
+  inset: calc(-.06 * var(--tile)) -2% auto;
+  height: calc(.45 * var(--tile));
+  border-image: none;
+  background: url("/hd/ui/deco-vine.webp") center top / 100% 100% no-repeat;
+}
+
+.start-menu .start-item {
+  position: relative;
+  width: var(--tile);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(5.6 * var(--unit));
 }
 
-.start-word {
-  height: calc(10.3 * var(--unit));
-  width: auto;
-  filter: drop-shadow(0 2px 0 rgba(43, 29, 14, 0.35));
-  transition: transform 80ms, filter 80ms;
+.start-item::before {
+  content: "";
+  position: absolute;
+  width: 86%;
+  height: calc(.46 * var(--tile));
+  bottom: calc(100% - .05 * var(--tile));
+  background: url("/hd/ui/vine-links.webp") center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
-/* Pressed: slightly smaller and darker (the art has no pressed state). */
-.start-item:active .start-word {
-  transform: translateY(2px) scale(0.96);
-  filter: brightness(0.82) drop-shadow(0 0 6px #ffe27a);
+.start-glyph {
+  position: relative;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 3px 0 #30130075);
 }
+
+.start-item .start-glyph {
+  background: url("/hd/ui/plate-normal.webp") center / contain no-repeat;
+}
+
+.start-item:active .start-glyph {
+  background-image: url("/hd/ui/plate-pressed.webp");
+  transform: translateY(2px) scale(.97);
+}
+
+.start-glyph img {
+  grid-area: 1 / 1;
+  width: 76%;
+  height: 76%;
+  object-fit: contain;
+}
+
+.start-glyph:is(.campaign, .about) img, .start-glyph:is(.continue, .newgame) img + img {
+  image-rendering: pixelated;
+}
+
+.start-glyph:is(.custom, .continue, .newgame) img + img {
+  width: 48%;
+  height: 48%;
+  place-self: end;
+  margin: 0 6% 7% 0;
+  filter: drop-shadow(0 2px 0 #311302b0);
+}
+
+.start-glyph.continue img + img {
+  width: 39%;
+  height: 43%;
+}
+
+.start-glyph:is(.hard, .easy) img {
+  transform: rotate(-45deg) scale(.87);
+  image-rendering: auto;
+}
+
+.start-glyph.hard img:first-child { transform: translate(-28%, 7%) rotate(-45deg) scale(.75); }
+.start-glyph.hard img:last-child { transform: translate(28%, 7%) rotate(-45deg) scale(.75); }
 
 .start-text {
-  margin: 0 calc(9 * var(--unit)) calc(2 * var(--unit));
-  font: 600 calc(4.9 * var(--unit))/1.45 system-ui, sans-serif;
-  color: #fff;
+  margin: 0;
+  color: #3e2008;
+  font: 750 17px/1.36 system-ui, sans-serif;
   text-align: center;
   text-wrap: balance;
-  text-shadow: 0 2px 0 #2b1d0e, 0 0 6px rgba(43, 29, 14, 0.9);
+}
+
+.start-item .start-text {
+  position: relative;
+  margin-top: -5%;
+  padding: 7px 14px;
+  font-size: clamp(14px, 4.3vw, 18px);
+  border-image: url("/hd/ui/story-hide.webp") 16 fill / 11px round;
+}
+
+/* Preserve the full overwrite warning. No action is bound to the panel. */
+.start-warning, .start-about {
+  flex-direction: column;
+  gap: 12px;
+  width: min(91vw, 364px);
+  padding: 26px 22px 20px;
+  border-image: url("/hd/ui/stone-panel.webp") 16 fill / 16px round;
+  filter: drop-shadow(0 3px 0 #30130070);
+  color: #3e2008;
+}
+
+.start-warning::before, .start-about::before {
+  content: "";
+  position: absolute;
+  inset: -12px 0 auto;
+  height: 48px;
+  background: url("/hd/ui/deco-vine.webp") center top / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+.start-about {
+  top: 53%;
+  text-align: center;
+  font: 650 15px/1.4 system-ui, sans-serif;
+}
+
+.start-about-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  width: 100%;
+}
+.start-about h2 { margin: 0; font-size: 19px; }
+.start-about p { margin: 14px 0 0; text-wrap: pretty; }
+
+.start-legend {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  width: 100%;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.start-legend .start-glyph {
+  margin: auto;
+  width: min(14vw, 58px);
+  filter: none;
+}
+
+@media (max-height: 660px) {
+  .start-menu:not([data-page="splash"],[data-page="loading"],[data-page="maps"]) .start-logo {
+    top: calc(var(--safe-top) + 65px);
+    width: min(74vw, 40dvh);
+  }
+  .start-about {
+    padding: 20px 16px 17px;
+    font-size: 14px;
+  }
+  .start-legend { margin-top: 6px; gap: 2px; font-size: 12px; }
+}
+
+@media (max-height: 540px) {
+  .start-menu:not([data-page="splash"],[data-page="loading"],[data-page="maps"]) .start-logo {
+    top: calc(var(--safe-top) + 10px);
+    left: 12px;
+    transform: none;
+    width: min(48vw, 160px);
+  }
+  .start-menu:not([data-page="maps"]) .start-back {
+    bottom: calc(env(safe-area-inset-bottom) + 8px);
+  }
+  .start-options { --tile: min(26vw, 20dvh); }
+  .start-menu:is([data-page="mode"], [data-page="difficulty"]) .start-options {
+    --tile: min(28vw, 20dvh);
+  }
+  .start-about {
+    top: calc(var(--safe-top) + 72px);
+    transform: translateX(-50%);
+    max-height: calc(100dvh - var(--safe-top) - env(safe-area-inset-bottom) - 144px);
+    font-size: 13px;
+  }
+  .start-warning::before, .start-about::before { height: 36px; }
+  .start-about h2 { font-size: 16px; }
+  .start-about p { margin-top: 5px; line-height: 1.23; }
+  .start-legend { margin-top: 3px; }
+  .start-legend .start-glyph { width: 32px; }
+  .start-warning { padding: 24px 18px 12px; gap: 8px; }
+  .start-menu[data-page="question"] .start-text { font-size: 15px; }
 }
 
 .start-corner {
   position: absolute;
   right: calc(env(safe-area-inset-right) + 10px);
-  top: calc(env(safe-area-inset-top) + 12px);
+  top: calc(var(--safe-top) + 12px);
   display: flex;
   gap: 6px;
 }
@@ -1752,72 +1998,122 @@ button.notice {
   filter: brightness(0.85);
 }
 
+/* Timber corners stay at native size. The centre of each rail tiles. */
+.start-map::after, .minimap-rim::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-image: url("/hd/ui/map-frame.webp") 20 / 20px round;
+}
+
 .start-maps {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(env(safe-area-inset-top) + 7vh + 26 * var(--unit));
-  bottom: calc(env(safe-area-inset-bottom) + 104px);
+  inset: calc(var(--map-title-top) + 24 * var(--unit)) 0 calc(env(safe-area-inset-bottom) + 98px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
+  justify-content: safe center;
+  gap: clamp(4px, 0.9dvh, 10px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .start-menu .start-map {
   position: relative;
   flex: 0 1 auto;
-  min-height: 0;
-  width: min(calc(100% - 120px), 420px);
-  aspect-ratio: 520 / 189;
-  border: 3px solid #3c220c;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 3px 0 rgba(43, 29, 14, 0.45);
+  width: min(76vw, 400px);
+  min-height: 64px;
+  aspect-ratio: 390 / 150;
+  touch-action: pan-y;
+  filter: drop-shadow(0 2px 1px #2b1d0e99);
 }
 
 .start-menu .start-map:active {
   transform: scale(0.97);
-  filter: brightness(0.85);
 }
 
-.start-map-picture {
-  width: 100%;
-  height: 100%;
+.start-map::before, .start-menu .start-map-picture {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+}
+
+.start-map::before {
+  content: "";
+  background: url("/hd/ui/cmd-map.webp") center / auto 85% no-repeat,
+              url("/hd/ui/stone-panel.webp") center / 100% 100%;
+}
+
+.start-menu .start-map-picture {
   object-fit: cover;
-  opacity: 0;
-  transition: opacity 200ms;
 }
-
-.start-map-picture.loaded {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .start-map-picture {
-    transition: none;
-  }
+.start-menu .start-map-picture[hidden] {
+  display: none;
 }
 
 .start-map-number {
   position: absolute;
-  left: 6px;
-  top: 6px;
-  height: 26px;
-  min-width: 26px;
-  padding: 0 6px;
-  box-sizing: border-box;
-  border-radius: 13px;
-  background: #3c220c;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  z-index: 1;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: url("/hd/ui/plate-normal.webp") center / contain no-repeat;
+  filter: drop-shadow(0 2px 1px #24120999);
 }
 
 .start-map-number img {
-  height: 18px;
+  height: 22px;
   width: auto;
+}
+
+@media (max-height: 660px) {
+  .start-menu[data-page="maps"] .start-logo {
+    top: calc(var(--safe-top) + 10px);
+    left: 12px;
+    transform: none;
+    width: min(48vw, 160px);
+  }
+  .start-maps {
+    top: calc(var(--safe-top) + 68px);
+    bottom: calc(env(safe-area-inset-bottom) + 72px);
+  }
+  .start-menu[data-page="maps"] .start-back {
+    bottom: calc(env(safe-area-inset-bottom) + 10px);
+  }
+}
+
+/* On very short phones, keep all five choices visible in three rows.
+   The list can still scroll when the safe insets leave less room. */
+@media (max-height: 490px) {
+  .start-maps {
+    flex-flow: row wrap;
+    align-content: safe center;
+    gap: 6px;
+    padding: 0 8px;
+    top: calc(var(--safe-top) + 62px);
+    bottom: calc(env(safe-area-inset-bottom) + 65px);
+  }
+  .start-menu .start-map {
+    flex: none;
+    width: calc(50% - 4px);
+    min-height: 48px;
+    height: clamp(48px, 17dvh, 80px);
+  }
+  .start-map-number {
+    width: 27px;
+    height: 27px;
+    left: 10px;
+  }
+  .start-map-number img { height: 18px; }
+  .start-menu[data-page="maps"] .start-back img { width: 52px; }
 }
 
 .start-loading {
@@ -1849,7 +2145,7 @@ button.notice {
 
 
 /* The story pictures and the dialogue (StoryHud.ts, round 4; artboard "剧情与对话"; docs/modernization-plan.md
-   §4.4): the picture fills the screen (story), a box of a fixed size at the bottom with an ordinary font,
+   §4.4): the picture fills the screen (story), a stitched hide at the bottom with an ordinary font,
    ▼ at its bottom right; a scene covers the map; a villager's reply (no pause) leaves the map playable. */
 .story-hud {
   position: fixed;
@@ -1958,108 +2254,151 @@ button.notice {
   object-fit: cover;
 }
 
-.story-box {
-  position: absolute;
-  left: calc(env(safe-area-inset-left) + 14px);
-  right: calc(env(safe-area-inset-right) + 14px);
-  bottom: calc(env(safe-area-inset-bottom) + 34px);
-  min-height: 176px;
-  box-sizing: border-box;
-  padding: 26px 18px 44px;
-  background: rgba(43, 29, 14, 0.8);
-  border: 2px solid #c9a350;
-  border-radius: 16px;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
-}
-
-:is(.story-hud, .story-leaving)[data-kind="story"] .story-box {
-  height: 176px;
-}
-
-:is(.story-hud, .story-leaving):is([data-kind="dialogue"], [data-kind="scene"], [data-kind="reply"]) .story-box {
-  min-height: 0;
-  height: 160px;
-  padding: 14px 18px 44px 92px;
-}
-
-:is(.story-hud, .story-leaving):is([data-kind="dialogue"], [data-kind="scene"], [data-kind="reply"]) .story-box.no-face {
-  padding-left: 18px;
-}
-
-.story-text {
+.end-again .story-text {
   font: 700 17px/1.5 system-ui, sans-serif;
   color: #fff3c4;
   text-shadow: 0 1px 0 #2b1d0e;
   text-transform: uppercase;
 }
 
-:is(.story-hud, .story-leaving)[data-kind="story"] .story-text {
+/* Campaign and live speech share the same hide. Only the campaign takes a full-screen tap. */
+.story-words {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom) + 26px);
+  left: calc(env(safe-area-inset-left) + 12px);
+  right: calc(env(safe-area-inset-right) + 12px);
+  margin: auto;
+  max-width: 540px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  filter: drop-shadow(0 3px 0 #18090080);
+}
+
+.story-portrait {
+  flex: none;
+  width: clamp(58px, 19vw, 78px);
+  aspect-ratio: 1;
+  position: relative;
+}
+
+.story-portrait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-image: url("/hd/ui/map-frame.webp") 20 / 18px round;
+}
+
+.story-face {
+  width: 80%;
+  height: 80%;
+  margin: 10%;
+  background: url("/hd/ui/stone-panel.webp") center/cover;
+}
+
+.story-panel {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  border-image: url("/hd/ui/story-hide.webp") 16 fill / 16px round;
+  padding: 16px 17px 40px;
+  color: #3e2008;
+  overflow-wrap: anywhere;
+}
+
+.story-portrait + .story-panel::before {
+  content: "";
+  position: absolute;
+  top: 21px;
+  left: -7px;
+  width: 18px;
+  height: 20px;
+  background: url("/hd/ui/story-tail.webp") center/contain no-repeat;
+}
+
+.story-words .story-text {
+  font: 650 clamp(16px, 4.5vw, 18px)/1.42 system-ui, sans-serif;
+}
+
+.story-words .story-text::first-letter {
+  text-transform: uppercase;
+}
+
+.story-name {
+  font: 850 16px/1.2 system-ui, sans-serif;
+  color: #823309;
+  margin-bottom: 4px;
+}
+
+.story-words:has(.story-title) .story-panel {
+  padding-top: 28px;
   text-align: center;
   text-wrap: balance;
 }
 
-.story-title {
+.story-words .story-title {
   position: absolute;
   left: 50%;
+  transform: translate(-50%, -55%);
   top: 0;
-  transform: translate(-50%, -60%);
-  padding: 4px 18px;
-  border-radius: 14px;
-  background: #3c220c;
-  border: 2px solid #c9a350;
+  border-image: url("/hd/ui/squad-hide.webp") 6 fill / 10px round;
+  color: #ffe28b;
   font: 800 17px/1.2 system-ui, sans-serif;
-  letter-spacing: 1px;
-  color: #ffd34d;
-  text-transform: uppercase;
+  padding: 7px 20px;
   white-space: nowrap;
-}
-
-.story-name {
-  margin-bottom: 6px;
-  font: 800 16px/1.2 system-ui, sans-serif;
-  letter-spacing: 1px;
-  color: #ffd34d;
-  text-transform: uppercase;
-}
-
-.story-face {
-  position: absolute;
-  left: 6px;
-  top: -24px;
-  width: 72px;
-  height: 72px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: #c9a350;
-  border: 2px solid #3c220c;
 }
 
 .story-dots {
   position: absolute;
-  left: 18px;
-  bottom: 16px;
+  left: 17px;
+  right: 55px;
+  bottom: 17px;
   display: flex;
-  gap: 6px;
+  gap: 2px;
 }
 
 .story-dots span {
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(255, 243, 196, 0.35);
+  width: 12px;
+  height: 10px;
+  background: url("/hd/ui/story-pebble.webp") center/100% 100% no-repeat;
 }
 
 .story-dots span.on {
-  background: #ffe27a;
+  flex: none;
+  background-image: url("/hd/ui/story-amber.webp");
 }
 
-.story-tick {
-  position: absolute;
-  right: 6px;
-  bottom: -12px;
-  width: 52px;
-  height: 52px;
-  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
+/* Leave the horn, build button and squad badges reachable, even with the villager sheet open. */
+.story-hud[data-kind="reply"] .story-words {
+  left: calc(env(safe-area-inset-left) + 6px);
+  right: calc(env(safe-area-inset-right) + 94px);
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  gap: 8px;
+  max-width: 410px;
+}
+
+.hud:has(.hud-sheet:not([hidden]), .hud-prompt:not([hidden])) ~ .story-hud[data-kind="reply"] .story-words {
+  bottom: calc(env(safe-area-inset-bottom) + 126px);
+}
+
+/* The short-screen command menu needs two columns. Resume any unexpired line on close. */
+@media (max-height: 460px) {
+  .hud:has(.hud-cmd-menu:not([hidden])) ~ .story-hud[data-kind="reply"] {
+    visibility: hidden;
+  }
+}
+
+.story-hud[data-kind="reply"] .story-portrait {
+  width: clamp(46px, 14vw, 60px);
+}
+
+.story-hud[data-kind="reply"] .story-panel {
+  padding: 13px 14px 15px;
+}
+
+.story-hud[data-kind="reply"] :is(.story-name, .story-text) {
+  font-size: 14px;
+  line-height: 1.3;
 }
 
 .story-more {
@@ -2071,7 +2410,7 @@ button.notice {
   filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
 }
 
-.story-hud:active .story-tick,
+.story-tick:active,
 .story-box:active .story-more {
   transform: scale(0.94);
   filter: brightness(0.85) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
@@ -2085,9 +2424,9 @@ button.notice {
   left: 0;
   top: 6px;
   width: 100%;
-  height: 103px;
+  height: 96px;
   box-sizing: border-box;
-  padding: 0 10px;
+  padding: 0 14px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2134,7 +2473,7 @@ button.notice {
 
 .hud-col {
   display: grid;
-  grid-template-rows: repeat(3, 26px);
+  grid-template-rows: repeat(3, 24px);
   align-items: center;
 }
 
@@ -2158,8 +2497,8 @@ button.notice {
 
 .hud-cell > img,
 .hud-stat > img {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
 }
 
 .hud-cell.faint {
@@ -2187,17 +2526,27 @@ button.notice {
 .hud-meter {
   width: 54px;
   height: 8px;
-  border: 2px solid #3c220c;
-  border-radius: 5px;
-  background: #3c220c;
-  overflow: hidden;
+  padding: 2px 3px;
+  background: url("/hd/ui/meter-groove.webp") center/100% 100% no-repeat;
 }
-
 .hud-meter i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #d33a1f, #e8c22a 45%, #3fae2a);
-  background-size: 54px 100%;
+  background: url("/hd/ui/meter-fill.webp") left center/54px 100% no-repeat;
+}
+.hud-sheet:has(.hud-villager:not([hidden]), .hud-group:not([hidden])) .deco.bottom {
+  height: 18px;
+  opacity: .42;
+}
+@media (max-width: 389px) {
+  .hud-villager { gap: 4px; padding-inline: 10px; }
+  .hud-villager .face { width: 17vw; height: 17vw; }
+  .hud-cols, .hud-row { gap: 2px; }
+  .hud-col.skills { column-gap: 3px; }
+  .hud-cell > img, .hud-stat > img { width: 21px; height: 21px; }
+  .hud-meter { width: 12vw; }
+  .hud-meter i { background-size: 12vw 100%; }
+  .hud-cell .n img, .hud-stat .n img { height: 12px; }
 }
 
 .hud .hud-group .hud-member {
@@ -2224,13 +2573,19 @@ button.notice {
   height: 28px;
 }
 
-/* The minimap page (MiniMap.ts; UI design "小地图、集结与备战"): the original's overview, as tall as the
-   screen below the dynamic island, dragged sideways; the green frame is the view; ✕ bottom right. */
+/* The scroll area and the live view share the same origin inside the fixed rim. */
 .minimap {
   position: fixed;
   inset: 0;
   z-index: 45;
-  background: #000;
+  border-image: url("/hd/ui/stone-panel.webp") 16 fill / 16px stretch;
+  background: url("/hd/ui/stone-panel.webp") center / cover;
+}
+
+.minimap-rim {
+  position: absolute;
+  inset: calc(var(--safe-top) + 10px) calc(env(safe-area-inset-right) + 9px)
+    calc(env(safe-area-inset-bottom) + 9px) calc(env(safe-area-inset-left) + 9px);
 }
 
 .minimap[hidden] {
@@ -2239,10 +2594,7 @@ button.notice {
 
 .minimap-scroll {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: var(--safe-top);
-  bottom: 0;
+  inset: 9px;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -2251,6 +2603,13 @@ button.notice {
 
 .minimap-scroll::-webkit-scrollbar {
   display: none;
+}
+
+.minimap-surface {
+  position: relative;
+  width: max-content;
+  margin-inline: auto;
+  overflow: hidden;
 }
 
 .minimap-scroll canvas {
@@ -2268,8 +2627,8 @@ button.notice {
 
 .minimap-close {
   position: absolute;
-  right: calc(env(safe-area-inset-right) + 16px);
-  bottom: calc(env(safe-area-inset-bottom) + 20px);
+  right: calc(env(safe-area-inset-right) + 8px);
+  bottom: calc(env(safe-area-inset-bottom) + 8px);
   padding: 0;
   border: 0;
   background: none;
@@ -2375,12 +2734,14 @@ button.notice {
   display: none;
 }
 
-.hud-ghost .patch {
+/* Let the rim peek out from under a building at the original map scale. */
+.hud-ghost .patch { position: absolute; }
+.hud-ghost .patch::before {
+  content: "";
   position: absolute;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: rgba(120, 230, 90, 0.45);
-  border: 2px dashed #e9ffd8;
+  inset: -3px;
+  background: url("/hd/ui/site-ready.webp") center/100% 100% no-repeat;
+  image-rendering: pixelated;
 }
 
 .hud-ghost img {
@@ -2388,9 +2749,8 @@ button.notice {
   opacity: 0.72;
 }
 
-.hud-ghost.blocked .patch {
-  background: rgba(235, 50, 40, 0.45);
-  border-color: #ffd8d2;
+.hud-ghost.blocked .patch::before {
+  background-image: url("/hd/ui/site-blocked.webp");
 }
 
 .hud-ghost.blocked img {
@@ -2399,14 +2759,16 @@ button.notice {
 
 .hud-place img {
   display: block;
-  width: 40px;
-  height: 40px;
+  width: 100%;
+  height: 100%;
   filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
 }
 
+.hud .hud-place:active, .hud .hud-fab.placing:active { background: transparent; }
+.hud-place:enabled:active img, .hud-fab.placing:active img { transform: translateY(2px) scale(.94); }
+
 .hud-place.blocked img {
-  filter: grayscale(1);
-  opacity: 0.45;
+  filter: grayscale(1) brightness(.72);
 }
 
 /* Touch play's action icon at the cursor (Hud.ts), centred on its tile. */
@@ -2421,71 +2783,228 @@ button.notice {
   display: none;
 }
 
-/* The end of a game (StoryHud.ts): the outcome over the cut-out end picture, the score, "play again?".
-   The menus' background, the story's box. */
+/* The result, scores and play-again prompt share the menu landscape. */
 .story-hud[data-kind="outcome"],
 .story-hud[data-kind="score"],
 .story-hud[data-kind="again"] {
   background: #000;
 }
 
-.end-picture {
+/* Measure the usable space after the phone's system bars. */
+.end-box {
   position: absolute;
-  left: 50%;
-  bottom: calc(env(safe-area-inset-bottom) + 220px);
-  width: min(86vw, 52vh);
-  max-height: calc(100% - 300px);
-  object-fit: contain;
-  transform: translateX(-50%);
+  inset: var(--safe-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
-.story-hud[data-kind="outcome"] .story-text {
-  text-align: center;
-  font-size: 22px;
-  margin-top: 26px;
+.story-hud:is([data-kind="outcome"], [data-kind="score"]) {
+  cursor: default;
+}
+
+.story-tick, .end-metric {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.story-tick {
+  width: clamp(48px, 10cqh, 72px);
+  aspect-ratio: 1;
+  flex: none;
+  filter: drop-shadow(0 3px 0 #35180385);
+}
+
+.story-tick img {
+  width: 100%;
+}
+
+.end-badge {
+  display: grid;
+  place-items: center;
+  width: min(54cqw, 31cqh, 260px);
+  height: min(30cqw, 17cqh, 142px);
+  margin-bottom: 3cqh;
+  filter: drop-shadow(0 2px 0 #35180366);
+}
+
+.end-badge img {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.end-badge img + img {
+  height: 80%;
+  align-self: start;
+}
+
+.end-badge.lost img:first-child {
+  transform: scale(1.32, 1.06);
+}
+
+.end-badge.lost img + img {
+  align-self: center;
+  z-index: 1;
+}
+
+.end-picture {
+  width: min(94cqw, 580px);
+  height: 53cqh;
+  object-fit: contain;
+  object-position: center bottom;
+  margin-bottom: 5cqh;
+}
+
+/* The loss illustration is wider. Centre its badge in the extra sky above it
+   while keeping the ground and tick at the same height for either result. */
+.end-badge.lost {
+  transform: translateY(max(0px, 26.5cqh - min(34.5cqw, 212px)));
 }
 
 .end-score {
-  min-height: 0;
-  bottom: auto;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 30px 18px 52px;
+  --row: clamp(44px, 7.6cqh, 66px);
+  --portrait: clamp(48px, 10cqh, min(20cqw, 84px));
+  position: relative;
+  box-sizing: border-box;
+  width: min(94cqw, 420px);
+  padding: 14px 14px 17px;
+  border-image: url("/hd/ui/stone-panel.webp") 16 fill / 16px round;
+  filter: drop-shadow(0 4px 0 #35180377);
+  margin-bottom: min(3cqh, 24px);
+}
+
+.end-score::before {
+  content: "";
+  position: absolute;
+  inset: -12px 0 auto;
+  height: 50px;
+  background: url("/hd/ui/deco-vine.webp") center top / 100% 100% no-repeat;
+  pointer-events: none;
 }
 
 .end-row {
   display: grid;
-  grid-template-columns: 64px 1fr 64px;
+  grid-template-columns: minmax(0, 1fr) var(--row) minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
-  font: 700 15px/1.25 system-ui, sans-serif;
-  color: #fff3c4;
-  text-transform: uppercase;
-  text-shadow: 0 1px 0 #2b1d0e;
+  justify-items: center;
+  position: relative;
+  height: var(--row);
 }
 
-.end-row + .end-row {
-  margin-top: 8px;
+.end-row.head {
+  height: var(--portrait);
+  margin-bottom: 7px;
 }
 
-.end-row span {
+.end-row .story-portrait {
+  width: var(--portrait);
+}
+
+.end-caption {
+  position: absolute;
+  max-width: calc((100% + var(--row)) / 2 - var(--portrait) - 6px);
+  box-sizing: border-box;
+  padding: 9px 10px;
+  font: 750 14px/1.15 system-ui, sans-serif;
   text-align: center;
-  color: #ffd34d;
+  color: #3e2008;
+  border-image: url("/hd/ui/story-hide.webp") 16 fill / 11px round;
 }
 
-.end-row b {
-  font-size: 18px;
+.end-caption:empty {
+  padding: 0;
+  border-image: none;
+}
+
+.end-row.head .story-portrait:last-child {
+  grid-column: 3;
+}
+
+.end-value {
+  font: 850 clamp(18px, 3.2cqh, min(6cqw, 25px))/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  text-align: center;
+  color: #492307;
+  text-shadow: 0 1px 0 #ffea97;
 }
 
-.end-row.head img {
-  width: 52px;
-  height: 52px;
-  justify-self: center;
-  border-radius: 50%;
-  background: #c9a350;
-  border: 2px solid #3c220c;
+.end-row.total {
+  border-image: url("/hd/ui/squad-hide.webp") 6 fill / 12px round;
+  margin-top: 6px;
+}
+
+.total .end-value {
+  color: #ffe067;
+  text-shadow: 0 2px 0 #281104;
+}
+
+.end-metric {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: var(--row);
+  height: var(--row);
+  background: url("/hd/ui/plate-normal.webp") center / 94% 94% no-repeat;
+}
+
+.end-metric:is(:active, [aria-pressed="true"]) {
+  background-image: url("/hd/ui/plate-pressed.webp");
+}
+
+.end-metric img {
+  grid-area: 1 / 1;
+  width: 74%;
+  height: 74%;
+  object-fit: contain;
+  min-height: 0;
+}
+
+.end-metric, .end-badge {
+  grid-template: 100% / 100%;
+}
+
+.built .end-metric img + img {
+  width: 49%;
+  height: 49%;
+  align-self: end;
+  justify-self: end;
+  margin: 0 6% 8% 0;
+}
+
+.killed .end-metric img + img {
+  transform: scaleX(-1);
+}
+
+.total .end-metric img, .razed .end-metric img {
+  image-rendering: pixelated;
+  width: 82%;
+  height: 82%;
+}
+
+/* Keep the six touch targets at 44px. On short screens the tick sits beside the slab. */
+@container (height < 438px) {
+  .end-score {
+    --portrait: 44px;
+    width: min(100cqw - 64px, 380px);
+    margin: 0 54px 0 0;
+    padding: 5px 9px 7px;
+  }
+  .end-row.head, .end-row.total { margin: 0; }
+  .end-score::before { display: none; }
+  .end-score + .story-tick {
+    position: absolute;
+    right: max(4px, (100cqw - 434px) / 2);
+    bottom: 8px;
+  }
+  .end-caption { font-size: 13px; padding: 7px 9px; }
+  .end-value { font-size: 16px; }
 }
 
 .end-logo {
@@ -2502,13 +3021,16 @@ button.notice {
   right: 0;
   top: 52%;
   transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, 56px);
+  justify-content: center;
+  gap: 18px 24px;
 }
 
 .end-again .story-text {
+  grid-column: 1 / -1;
+  white-space: nowrap;
+  justify-self: center;
   font-size: 20px;
   text-shadow: 0 2px 0 #2b1d0e, 0 0 6px rgba(43, 29, 14, 0.9);
 }
@@ -2520,11 +3042,16 @@ button.notice {
   cursor: pointer;
 }
 
-.end-again button img {
-  display: block;
-  height: 40px;
-  width: auto;
+.start-choices {
+  display: flex;
+  gap: 24px;
 }
+.end-again button img, .start-choices img {
+  display: block;
+  width: 56px;
+  height: 56px;
+}
+.start-choices button:active img { transform: translateY(2px) scale(.94); }
 
 .end-again button:active img {
   transform: translateY(2px) scale(0.96);

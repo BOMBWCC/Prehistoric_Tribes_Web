@@ -1,9 +1,16 @@
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { languageFolder } from "./story/StoryData";
+import { overheadArt, overheadIcons } from "./Settings";
 import { ui } from "./text/UiText";
 
-type HelpPage = { icon: string; title: string; text: string };
+type HelpPage = { id?: string; icon: string; title: string; text: string };
 type Help = { sections: { title: string; pages: HelpPage[] }[] };
+
+export async function loadHelp(language: number): Promise<Help> {
+  const response = await fetch(`i18n/${languageFolder(language)}/help.json`);
+  if (!response.ok) throw new Error("Help unavailable");
+  return response.json();
+}
 
 /** Adds the card; returns the function that opens it. */
 export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () => void {
@@ -20,6 +27,12 @@ export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () =>
       </label>
       <div class="help-content" aria-live="polite" aria-atomic="true">
         ${art("ui/glyph-help", "help-icon")}
+        <div class="help-symbols" data-topic="glyph-settings" hidden>
+          ${art("menu/sound-on")}${art("ui/glyph-help")}${art("ui/cmd-map")}
+        </div>
+        <div class="help-symbols" data-topic="heart" hidden>
+          ${overheadIcons.map(group => `<span>${overheadArt(group)}</span>`).join("")}
+        </div>
         <h2></h2>
         <p class="help-page"></p>
       </div>
@@ -28,7 +41,7 @@ export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () =>
         <span class="help-count"></span>
         <button type="button" class="help-next" data-ui-label="a11y.next">${art("ui/btn-next")}</button>
       </div>
-      <button class="corner no" value="close" data-ui-label="a11y.close">${art("ui/btn-close")}</button>
+      <button class="corner no" value="close" data-ui-label="a11y.close">${art("ui/btn-x")}</button>
     </form>`;
   const section = dialog.querySelector<HTMLElement>(".help-title")!;
   const index = dialog.querySelector("select")!;
@@ -36,6 +49,7 @@ export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () =>
   const title = dialog.querySelector("h2")!;
   const page = dialog.querySelector<HTMLElement>(".help-page")!;
   const icon = dialog.querySelector<HTMLImageElement>(".help-icon")!;
+  const diagrams = Array.from(dialog.querySelectorAll<HTMLElement>(".help-symbols"));
   const count = dialog.querySelector<HTMLElement>(".help-count")!;
   const nav = dialog.querySelector<HTMLElement>(".help-nav")!;
 
@@ -50,6 +64,8 @@ export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () =>
     title.textContent = shown.title;
     page.textContent = shown.text;
     icon.src = `hd/ui/${shown.icon}.webp`;
+    diagrams.forEach(strip => { strip.hidden = strip.dataset.topic !== shown.icon; });
+    icon.hidden = diagrams.some(strip => !strip.hidden);
     count.textContent = `${at + 1} / ${pages.length}`;
   };
   index.addEventListener("change", () => draw(index.selectedIndex));
@@ -60,9 +76,7 @@ export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () =>
   let request = 0;
   const load = async (id: number) => {
     try {
-      const response = await fetch(`i18n/${languageFolder(runtime.language)}/help.json`);
-      if (!response.ok) throw new Error("Help unavailable");
-      const help = await response.json() as Help;
+      const help = await loadHelp(runtime.language);
       if (id !== request || !dialog.open) return;
       pages = help.sections.flatMap((group) => group.pages.map((entry) => ({ ...entry, section: group.title })));
       if (!pages.length) throw new Error("Empty help");
@@ -97,6 +111,8 @@ export function attachHelp(app: HTMLElement, runtime: LegacyRuntimeState): () =>
     nav.hidden = true;
     section.textContent = ui("menu.help");
     title.textContent = page.textContent = "";
+    icon.hidden = false;
+    diagrams.forEach(strip => { strip.hidden = true; });
     icon.src = "hd/ui/glyph-help.webp";
     dialog.lang = languageFolder(runtime.language);
     dialog.showModal();

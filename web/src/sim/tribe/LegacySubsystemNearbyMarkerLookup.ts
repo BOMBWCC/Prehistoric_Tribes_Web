@@ -166,7 +166,13 @@ export function stepLegacySubsystemNearbyMarkerLookup(input: LegacySubsystemNear
             let accept: boolean;
             if (y < am) accept = true;
             else if (y !== am) accept = false;
-            else accept = ao < arrays.bField115;
+            else if (ao !== arrays.bField115) accept = ao < arrays.bField115;
+            else if (layer < 2 && entityId <= 50 && al > 50 && arrays.bField17 > 50) {
+              // Preserve marker priority and vision. Break whole-tile distance
+              // ties between enemy units by actual proximity, not spawn order.
+              const dx = arrays.bField235 - refX, dy = arrays.bField6 - refY;
+              accept = ar * ar + as * as < dx * dx + dy * dy;
+            } else accept = false;
             if (!accept) break;
 
             arrays.bField232 = (am << 24) >> 24;

@@ -39,10 +39,10 @@ async function outcome(t, record, last) {
   t.expect.equal(await kind(), "outcome");
   t.expect.ok(await t.visible(".end-picture"), "the end picture");
   await capture(t, "result-" + record);
-  const layer = t.page.locator(".story-hud");
-  await layer.tap();
+  const tick = t.page.locator(".story-hud .story-tick");
+  await tick.tap();
   t.expect.equal(await kind(), "score", "one tap shows the score immediately");
-  await t.eval(() => document.querySelector(".story-hud").click());
+  await t.eval(() => document.querySelector(".story-hud .story-tick").click());
   t.expect.equal(await kind(), "score", "a double tap cannot skip the score");
   t.expect.equal(await t.eval(() => document.querySelectorAll(".end-row:not(.head)").length), 6, "six score rows");
   await t.page.keyboard.press("Enter");
@@ -50,7 +50,7 @@ async function outcome(t, record, last) {
   t.expect.equal(await kind(), "score", "the old menu cannot advance behind the score");
   await capture(t, "score-" + record);
   await t.page.waitForTimeout(350);
-  await layer.tap();
+  await tick.tap();
   if (last === "yes" || last === "no") {
     t.expect.equal(await kind(), "again");
     await t.eval(() => document.querySelector(".end-again button").click());
@@ -88,9 +88,9 @@ export default [
     name: "start menu: custom is open from the start, no tutorial needed (user 2026-11-03); the pictures load first (BUG-057)",
     boot: "real",
     async run(t) {
-      await t.page.tap('.start-menu button[aria-label="custom"]');
+      await t.page.tap('.start-menu button[data-ui-label="start.custom"]');
       await t.page.waitForTimeout(100);
-      await t.page.tap('.start-menu button[aria-label="easy"]');
+      await t.page.tap('.start-menu button[data-ui-label="start.easy"]');
       await t.page.waitForTimeout(100);
       await t.page.tap('.start-menu .start-map >> nth=0');
       await t.page.waitForFunction(() => window.__prehistoricRuntime.game.loopMode === 1, null, { timeout: 30_000 });
@@ -103,9 +103,9 @@ export default [
     name: "campaign: the opening story and dialogue lead to the map",
     boot: "real",
     async run(t) {
-      await t.page.tap('.start-menu button[aria-label="campaign"]');
+      await t.page.tap('.start-menu button[data-ui-label="start.campaign"]');
       await t.page.waitForTimeout(100);
-      await t.page.tap('.start-menu button[aria-label="easy"]');
+      await t.page.tap('.start-menu button[data-ui-label="start.easy"]');
       await t.page.waitForFunction(() => window.__prehistoricRuntime.game.screen === 18, null, { timeout: 30_000 });
       // BUG-045: every display frame until the map, a story screen covers it (no map flashing
       // between a picture and the dialogue after it).
@@ -219,7 +219,7 @@ export default [
     },
   },
   {
-    name: "story: scene 8 plays only its words, then a › notice jumps to what it showed",
+    name: "story: scene 8 plays only its words, then an arrow notice jumps to what it showed",
     async run(t) {
       await t.eval(() => { S.enter(0); S.step(3); });
       // The raiders coming (dialogue 15, scene 8, camera on its actor 5): one raider far away as it.
@@ -241,8 +241,8 @@ export default [
         await t.step(3);
       }
       await t.step(3);
-      const notice = await t.eval(() => [...document.querySelectorAll("button.notice")].map((n) => n.textContent));
-      t.expect.ok(notice.length === 1 && notice[0].endsWith("›"), `a › notice (${notice})`);
+      const notice = await t.eval(() => document.querySelectorAll("button.notice .notice-go[src$='resume-arrow.webp']").length);
+      t.expect.equal(notice, 1, "one notice with a map arrow");
       await t.page.click("button.notice");
       await t.step(3);
       // Centred on it as far as the map's edge lets the view go.
@@ -256,9 +256,9 @@ export default [
     boot: "real",
     async run(t) {
       await t.page.evaluate(() => { window.__prehistoricRuntime.game.progressR = 1; });
-      await t.page.tap('.start-menu button[aria-label="custom"]');
+      await t.page.tap('.start-menu button[data-ui-label="start.custom"]');
       await t.page.waitForTimeout(100);
-      await t.page.tap('.start-menu button[aria-label="hard"]');
+      await t.page.tap('.start-menu button[data-ui-label="start.hard"]');
       await t.page.waitForTimeout(100);
       await t.page.tap('.start-menu .start-map >> nth=2');
       await t.page.waitForFunction(() => window.__prehistoricRuntime.game.loopMode === 1, null, { timeout: 30_000 });

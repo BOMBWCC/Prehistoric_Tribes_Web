@@ -18,6 +18,7 @@ import { T_BUILDING } from "../../core/DataTables";
  * written before either reads it and V before it is read on the same path.
  */
 export type LegacyEntityResourceCostInput = {
+  readonly finishEmptyPickup?: boolean;
   readonly state: Int8Array;
   readonly packedBytes: Int8Array;
   readonly packedOffsets: Int16Array;
@@ -32,8 +33,8 @@ export type LegacyEntityResourceCostInput = {
   readonly dShort: Int16Array;
   /** V:I (#54) / W:I (#55). */
   readonly scratch: { V: number; W: number };
-  /** f.a(byte,byte,byte,byte) (#290), called as `(9, 0, 0, 0)`. */
-  readonly onNotify: () => void;
+  /** f.a(byte,byte,byte,byte) (#290), touch HUD also receives the missing stock slot. */
+  readonly onNotify: (slot: number) => void;
   /** R:I (#49): both methods loop on the field itself, so its last value outlives the call
    *  (i()Z reads it). A local until 2026-10-08 (oracle run 3, frame 3955). */
   readonly R?: { value: number };
@@ -56,7 +57,7 @@ function shortOf(input: LegacyEntityResourceCostInput, w: number, slot: number):
   input.state[UNIT_CARRY_KIND + w] = table(input, 76, slot);
   if ((input.dShort[1] ?? 0) < 0 && input.team === 0) {
     input.dShort[1] = 0;
-    input.onNotify();
+    input.onNotify(slot);
   }
   return false;
 }
@@ -128,6 +129,12 @@ export function stepLegacyEntityPayCost(
   // had just loaded materials at the Store -- it stayed there and paid again.
   cb.f.value = checkLegacyEntityAffordable(input, s, flag, w);
   if (!cb.f.value) {
+    // A touch order is a single trip. Finish it through the same follow-up
+    // as a successful pickup, without exchanging weapons or debiting stock.
+    if (flag && input.finishEmptyPickup && type >= 44 && type <= 49) {
+      cb.f.value = true;
+      return false;
+    }
     if (flag) {
       cb.onM();
       // M() keeps the unit's current type in 3939. A 2026-09-18 deviation

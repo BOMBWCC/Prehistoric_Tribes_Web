@@ -6,14 +6,14 @@ import type { WideScreen } from "./WideScreen";
  * The minimap (round 4, user 2026-10-22; UI design "小地图、集结与备战"): a page of its own, opened
  * from the command menu, instead of the original's overview screen (Q 19). It shows the original's
  * overview -- one colour per tile, f.e(int,int) (`legacyMapOverviewColor`; unexplored dark brown) --
- * over the whole screen but the dynamic-island strip, as tall as the screen, dragged sideways when
+ * inside the timber rim, as tall as the scroll area, dragged sideways when
  * wider; a green frame is the game's view; ✕ at the bottom right goes back. The game runs on.
  */
 
 const REFRESH_MS = 500;
 const CELL_ASPECT = 5 / 4; // the original's overview cells are 5 x 4 pixels
 
-export function attachMiniMap(app: HTMLElement, runtime: LegacyRuntimeState, screen: WideScreen): { open(): void } {
+export function attachMiniMap(app: HTMLElement, runtime: LegacyRuntimeState, screen: WideScreen): { open(): void; close(): void } {
   const page = document.createElement("div");
   page.className = "minimap";
   page.hidden = true;
@@ -22,13 +22,20 @@ export function attachMiniMap(app: HTMLElement, runtime: LegacyRuntimeState, scr
   const canvas = document.createElement("canvas");
   const frame = document.createElement("div");
   frame.className = "minimap-view";
-  scroller.append(canvas, frame);
+  // A tall map can be narrower than a short screen. Centre both layers together.
+  const surface = document.createElement("div");
+  surface.className = "minimap-surface";
+  surface.append(canvas, frame);
+  scroller.append(surface);
   const close = document.createElement("button");
   close.type = "button";
   close.className = "minimap-close";
   close.dataset.uiLabel = "a11y.backToGame";
-  close.innerHTML = '<img src="hd/ui/btn-close.webp" alt="">';
-  page.append(scroller, close);
+  close.innerHTML = '<img src="hd/ui/btn-x.webp" alt="">';
+  const rim = document.createElement("div");
+  rim.className = "minimap-rim";
+  rim.append(scroller);
+  page.append(rim, close);
   app.append(page);
 
   let timer = 0;
@@ -45,8 +52,10 @@ export function attachMiniMap(app: HTMLElement, runtime: LegacyRuntimeState, scr
     const dpr = window.devicePixelRatio || 1;
     canvas.style.width = `${columns * cell.w}px`;
     canvas.style.height = `${rows * cell.h}px`;
-    canvas.width = Math.round(columns * cell.w * dpr);
-    canvas.height = Math.round(rows * cell.h * dpr);
+    const widthPx = Math.round(columns * cell.w * dpr);
+    const heightPx = Math.round(rows * cell.h * dpr);
+    if (canvas.width !== widthPx) canvas.width = widthPx;
+    if (canvas.height !== heightPx) canvas.height = heightPx;
     const context = canvas.getContext("2d")!;
     const input = runtime.mapOverviewInput();
     const cw = canvas.width / columns;
@@ -72,6 +81,7 @@ export function attachMiniMap(app: HTMLElement, runtime: LegacyRuntimeState, scr
   close.addEventListener("click", shut);
 
   return {
+    close: shut,
     open() {
       page.hidden = false;
       draw();

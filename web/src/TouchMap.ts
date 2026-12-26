@@ -1,15 +1,19 @@
+import { BuildingAdmission } from "./sim/tribe/BuildingAdmission";
 import { T_BUILDING } from "./core/DataTables";
 import { BLD_KIND, RES_KIND, UNIT_AGE } from "./core/DenseLayout";
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
+import { orderGroupWork, type WorkReceipt } from "./ui/WorkOrders";
 
 export type Tile = { x: number; y: number };
 
 /** Map gestures use absolute tiles. Only a visible preview or a live box
  * owns a position. An issued order keeps a read-only visual acknowledgement. */
 export class TouchMap {
+  readonly admission = new BuildingAdmission();
   preview: Tile | null = null;
+  boxStart: Tile | null = null;
   boxEnd: Tile | null = null;
-  feedback: { tx: number; ty: number; icon: number; at: number } | null = null;
+  feedback: { tx: number; ty: number; icon: number; at: number; work: WorkReceipt | null } | null = null;
 
   constructor(private readonly rt: LegacyRuntimeState) {}
 
@@ -29,12 +33,13 @@ export class TouchMap {
     g.pendingP = false;
     g.nInt = 0;
     g.animStep = 0;
-    rt.stepLegacyE(cell, { x, y, run });
+    const work = orderGroupWork(rt, cell, x, y, run);
+    if (!work) rt.stepLegacyE(cell, { x, y, run });
     const icon = cell === -124 ? 44 : cell === -125 ? 45
       : cell <= -61 && cell >= -110 ? (rt.denseState[RES_KIND - (cell + 61)] === 7 ? 46 : 43)
       : cell < 0 && cell >= -30 && rt.denseState[BLD_KIND - cell] !== 10 ? 41
       : cell >= 101 && cell <= 122 ? 43 : 35;
-    this.feedback = rt.occupancyClass(x, y) === 2 ? null : { tx: x, ty: y, icon, at: performance.now() };
+    this.feedback = rt.occupancyClass(x, y) === 2 ? null : { tx: x, ty: y, icon, at: performance.now(), work };
   }
 
   /** Weapons and spells aimed at people share bar 3, but have no draggable map tile. */

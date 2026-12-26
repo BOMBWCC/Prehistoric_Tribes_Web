@@ -2,10 +2,12 @@ import { storyOwnsInput } from "./StoryHud";
 import { OriginalKey, type KeyState, type OriginalKeyName } from "./platform/Input";
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { TouchMap } from "./TouchMap";
-import { BLD_KIND, UNIT_AGE, UNIT_HP, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_RECORD } from "./core/DenseLayout";
+import { BLD_KIND, UNIT_AGE, UNIT_HP, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_RECORD, UNIT_SELECTION } from "./core/DenseLayout";
 import type { WideScreen } from "./WideScreen";
 import { adjustWeaponCount } from "./ui/LegacyZAe";
 import { clearGameplaySelection } from "./ui/UiRuntime";
+import { inBox, members, restoreSquadMarks, writeSquad, type SquadRow } from "./ui/TouchSquads";
+import { equipGroup } from "./ui/GroupEquipment";
 import { openGameplayPause } from "./ui/LegacyGameplayCommand";
 import { stepLegacyEntityRecordCancel } from "./sim/units/LegacyEntityRecordCancel";
 
@@ -38,11 +40,12 @@ export type TouchControls = {
   focus(tx: number, ty: number): void;
   /** Makes a DOM button hold an original key while it is pressed. */
   bindKey(button: HTMLElement, key: OriginalKeyName): void;
-  squad(row: 2 | 3, action: "store" | "recall"): void;
+  squad(row: SquadRow, action: "store" | "recall" | "disband"): void;
+  readonly canStore: boolean;
   /** A box select is being dragged (started by a long press on the map). */
   readonly boxing: boolean;
-  /** Drops the box being dragged without selecting anyone. */
-  cancelBox(): void;
+  /** Discard only the active map gesture, preserving the current selection. */
+  cancelGesture(): void;
   /** Opens the original's command bar (left soft key) and confirms the item whose code
    *  (f.r:[B, mainArrays.r) is one of `codes` -- 10 build, 11 / 14 form up, 12 / 15 call to arms,
    *  13 villagers. */
@@ -54,6 +57,7 @@ export type TouchControls = {
   /** In an open bar (w == 2): moves its cursor (f.as:B) to `index` with left / right, then presses
    *  FIRE `presses` times (a row of portraits takes two: pick, then confirm; 0 only moves). */
   pickInBar(index: number, presses?: number): void;
+  appointChief(id: number): boolean;
   /** Adjust just the tapped weapon in the open armoury. */
   adjustInBar(index: number, delta: -1 | 1): void;
   cancelAim(): void;
@@ -64,11 +68,6 @@ export type TouchControls = {
   selectVillager(id: number): void;
   /** The map tile our villager `id` stands on (null inside a building). */
   villagerTile(id: number): [number, number] | null;
-  /** Our nearest adult (on the map) within a tile of screen point (clientX, clientY), or 0: dragging
-   *  a weapon from the store onto them. */
-  adultNear(clientX: number, clientY: number): number;
-  /** Dragging near the screen's edge: the view follows; the map's lower edge is at `bottom`. */
-  edgePan(clientX: number, clientY: number, bottom: number, allowDown: boolean): void;
   /** A scripted key sequence is still running (the game must tick for it). */
   readonly busy: boolean;
   /** While set, a tap on the map goes here instead (with the villager tapped, or 0). */
@@ -117,7 +116,8 @@ export function attachTouchControls(
   const map = runtime.touchMap = new TouchMap(runtime);
   // Set by a drag on the map: the camera moves into the view on the next ticks.
   let follow = false;
-  // Box select in progress: the finger (client pixels). The anchor is the original's own f.G/f.H.
+  // Finger in client pixels. The preview tiles live on the touch map until release.
+  let freshBox = false;
   let box: { x: number; y: number } | null = null;
   // The long-press arc: an SVG over the screen, above the finger.
   const arc = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -215,7 +215,11 @@ export function attachTouchControls(
       lastOrder = null;
       const select = () => {
         if (game.loopMode !== 1) return;
-        if (id && tileOf(id)) map.select(id);
+        if (id && tileOf(id)) {
+          freshBox = false;
+          if (game.selectionGroup === 4) closeToMap();
+          map.select(id);
+        }
         else if (building && unitAt(tx, ty) === -building) {
           game.pendingP = false;
           runtime.stepLegacyF(building);
@@ -227,6 +231,7 @@ export function attachTouchControls(
       return;
     }
     if (game.barMode !== 1) return;
+    freshBox = false;
     const now = performance.now();
     if (lastOrder && now - lastOrder.at <= DOUBLE_TAP_MS && Math.max(Math.abs(tx - lastOrder.tx), Math.abs(ty - lastOrder.ty)) <= 1) {
       lastOrder.at = now;
@@ -285,20 +290,19 @@ export function attachTouchControls(
 
   /** Our villager (1..50) whose figure is nearest frame point (x, y), within about a tile: the
    *  cells around the tap, each unit placed by its walking offset (e[202 + id], e[303 + id]). */
-  const villagerAt = (x: number, y: number, reach = { x: 16, y: 18, cells: 1, adults: false }): { id: number; tx: number; ty: number } | null => {
+  const villagerAt = (x: number, y: number): { id: number; tx: number; ty: number } | null => {
     const [tx, ty] = tileAt(x, y);
     const px = game.cameraColumn * TILE_W + x;
     const py = game.cameraRow * TILE_H + y - mapTop();
     let best: { id: number; tx: number; ty: number } | null = null;
     let bestDistance = Infinity;
-    for (let dy = -reach.cells; dy <= reach.cells; dy += 1) {
-      for (let dx = -reach.cells; dx <= reach.cells; dx += 1) {
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
         const id = unitAt(tx + dx, ty + dy);
         if (id < 1 || id > 50) continue;
-        if (reach.adults && (runtime.denseState[UNIT_AGE + id] ?? 0) < 12) continue;
         const cx = (tx + dx) * TILE_W + TILE_W / 2 + (runtime.denseState[UNIT_OFFSET_X + id] ?? 0);
         const cy = (ty + dy) * TILE_H + TILE_H / 2 + (runtime.denseState[UNIT_OFFSET_Y + id] ?? 0);
-        if (Math.abs(px - cx) > reach.x || Math.abs(py - cy) > reach.y) continue;
+        if (Math.abs(px - cx) > 16 || Math.abs(py - cy) > 18) continue;
         const distance = (px - cx) ** 2 + (py - cy) ** 2;
         if (distance < bestDistance) { bestDistance = distance; best = { id, tx: tx + dx, ty: ty + dy }; }
       }
@@ -384,8 +388,13 @@ export function attachTouchControls(
     const rect = canvas.getBoundingClientRect();
     const scale = 1 / screen.gamePixelsPerCssPixel();
     const bounds = screen.placementBounds(g.cx - rect.left + TILE_W * scale);
-    const minY = bounds.top + (game.cSInt === 100 ? 24 : TILE_H) * scale;
-    const maxY = bounds.bottom - TILE_H * scale;
+    const area = map.footprint();
+    if (!area) return;
+    // Reserve the rows on either side of the grabbed tile. A finger can
+    // continue across the sheet while the whole footprint stays on the map.
+    const above = map.preview.y + g.grip[1] - area.row;
+    const minY = bounds.top + (game.cSInt === 100 ? 24 : (above + 1) * TILE_H) * scale;
+    const maxY = bounds.bottom - (area.rows - above) * TILE_H * scale;
     const y = Math.max(minY, Math.min(maxY, g.cy - rect.top));
     const point = screen.locate(g.cx, rect.top + y);
     const [tx, ty] = tileAt(point.x, point.y);
@@ -399,15 +408,20 @@ export function attachTouchControls(
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     if (gesture) {
-      if (!pinch && !box && !gesture.grip && gesture.on === "map" && toGame(event).on === "map") {
+      if (!pinch && !gesture.grip && gesture.on === "map" && toGame(event).on === "map") {
         event.preventDefault();
         capture(canvas, event.pointerId);
         pinch = { id: event.pointerId, x: event.clientX, y: event.clientY };
         gesture.drag = true;
+        lastOrder = null;
+        if (preselected) preselect(0, 0);
         arc.style.display = "none";
+        if (box) { cancelBox(); refresh(); }
       }
       return;
     }
+    // The primary touch started on a control, or its gesture was interrupted.
+    if (event.pointerType === "touch" && !event.isPrimary) return;
     event.preventDefault();
     capture(canvas, event.pointerId);
     const point = toGame(event);
@@ -461,7 +475,12 @@ export function attachTouchControls(
       // Before the arc shows, a small move already pans; once it shows, it takes a bigger one.
       const moved = Math.hypot(event.clientX - gesture.sx, event.clientY - gesture.sy);
       const arcShown = !gesture.grip && performance.now() - gesture.at >= LONG_MS;
-      if (moved > (arcShown ? ARC_SLOP_PX : DRAG_PX)) { gesture.drag = true; arc.style.display = "none"; }
+      if (moved > (arcShown ? ARC_SLOP_PX : DRAG_PX)) {
+        gesture.drag = true;
+        lastOrder = null;
+        if (preselected) preselect(0, 0);
+        arc.style.display = "none";
+      }
     }
     if (!gesture.grip && !box && gesture.drag && gesture.on === "map") {
       const k = screen.gamePixelsPerCssPixel();
@@ -485,42 +504,75 @@ export function attachTouchControls(
     if (!gesture || event.pointerId !== gesture.id) return;
     const g = gesture;
     gesture = null;
+    cancelAnimationFrame(gestureFrame);
     arc.style.display = "none";
     if (box) {
       box.x = event.clientX;
       box.y = event.clientY;
       updateBox();
-      box = null;
-      game.nInt = 0;
-      runtime.selectWindowUnits();
-      map.boxEnd = null;
+      const end = map.boxEnd!;
+      const anchor = map.boxStart!;
+      cancelBox();
+      if (canBox()) {
+        // Preview never edits a saved row. Keep the old selection on an empty
+        // drag and keep even a one-person box in the temporary list.
+        const ids = inBox(runtime, anchor, end);
+        if (ids.length && closeToMap()) {
+          const row = runtime.mainArrays.aByte[4];
+          row.fill(0);
+          row.set(ids);
+          for (const id of ids) runtime.denseState[UNIT_SELECTION + id] = 4;
+          game.selectedId = game.kByte = 0;
+          game.selectionGroup = 4;
+          game.barMode = 1;
+          runtime.runSelectionFlagsRefresh(true, true, false, false);
+          freshBox = true;
+        }
+      }
       refresh();
       return;
     }
-    // A press held past the arc's start without completing it is no tap.
-    if (!g.grip && !g.drag && performance.now() - g.at < LONG_MS) { tap(g.x0, g.y0, g.on); return; }
+    // A fast swipe may end without a final pointermove.
+    if (!g.grip && !g.drag && performance.now() - g.at < LONG_MS &&
+      Math.hypot(event.clientX - g.sx, event.clientY - g.sy) <= DRAG_PX) {
+      tap(g.x0, g.y0, g.on);
+    } else {
+      lastOrder = null;
+      if (preselected) preselect(0, 0);
+    }
+  };
+  function interrupt() {
+    const redraw = !!box;
+    gesture = null;
+    pinch = null;
+    cancelAnimationFrame(gestureFrame);
+    arc.style.display = "none";
+    if (preselected) preselect(0, 0);
+    lastOrder = null;
+    cancelBox();
+    if (redraw) refresh();
+  }
+  const aborted = (event: PointerEvent) => {
+    if (gesture?.id === event.pointerId || pinch?.id === event.pointerId) interrupt();
   };
   canvas.addEventListener("pointerup", finish);
-  canvas.addEventListener("pointercancel", (event) => {
-    if (endPinch(event)) return;
-    if (!gesture || event.pointerId !== gesture.id) return;
-    if (box) cancelBox();
-    arc.style.display = "none";
-    gesture = null;
-  });
+  canvas.addEventListener("pointercancel", aborted);
+  canvas.addEventListener("lostpointercapture", aborted);
+  window.addEventListener("blur", interrupt);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) interrupt(); });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
   /** A finger near the screen's edge (the map's lower edge at `bottom`) moves the view; true if it did. */
-  const edgePan = (x: number, y: number, bottom: number, allowDown = true, seconds = 1 / 60): boolean => {
+  const edgePan = (x: number, y: number, bottom: number, seconds = 1 / 60): boolean => {
     const rect = canvas.getBoundingClientRect();
-    const push = (position: number, low: number, size: number, allowEnd = true) => {
+    const push = (position: number, low: number, size: number) => {
       const band = size * EDGE_BAND;
       if (position < low + band) return -(1 - Math.max(0, position - low) / band);
-      if (allowEnd && position > low + size - band) return 1 - Math.max(0, low + size - position) / band;
+      if (position > low + size - band) return 1 - Math.max(0, low + size - position) / band;
       return 0;
     };
     const dx = push(x, rect.left, rect.width);
-    const dy = push(y, rect.top, bottom - rect.top, allowDown);
+    const dy = push(y, rect.top, bottom - rect.top);
     if (dx === 0 && dy === 0) return false;
     const step = EDGE_SPEED * seconds * screen.gamePixelsPerCssPixel();
     screen.panBy(dx * step, dy * step);
@@ -531,6 +583,7 @@ export function attachTouchControls(
    *  edge scrolling during box selection or placement. */
   function frame(now: number): void {
     if (!gesture || gesture.on !== "map") return;
+    if (game.loopMode !== 1 || screen.frozen || (box && !canBox())) { interrupt(); return; }
     const seconds = Math.max(0, Math.min(50, now - lastFrame)) / 1000;
     lastFrame = now;
     // A drag or a long press is no tap: nothing selected after all.
@@ -541,11 +594,11 @@ export function attachTouchControls(
     } else if (gesture.grip) {
       // A stationary press and the shaman's spell target do not scroll the map.
       if (gesture.drag && map.placing && map.preview && game.cSInt !== 3 && !screen.frozen &&
-          edgePan(gesture.cx, gesture.cy, canvas.getBoundingClientRect().bottom, true, seconds)) {
+          edgePan(gesture.cx, gesture.cy, canvas.getBoundingClientRect().top + screen.placementBounds().bottom, seconds)) {
         follow = true;
         dragPreview(gesture);
       }
-    } else if (!gesture.drag && !script && game.loopMode === 1 && game.barMode !== 3) {
+    } else if (!gesture.drag && canBox()) {
       const progress = (now - gesture.at - LONG_MS) / ARC_MS;
       if (progress >= 1) startBox();
       else if (progress >= 0) {
@@ -559,17 +612,16 @@ export function attachTouchControls(
     gestureFrame = requestAnimationFrame(frame);
   }
 
-  /** The arc is full: f.aE()'s fifth tick (its timer F set to 4), so u:Z turns on with the pressed
-   *  tile as the anchor -- without the FIRE press the original's own five-tick hold starts with. */
+  const canBox = () => !script && game.loopMode === 1 && game.barMode <= 1 && !mapTapHandler && !screen.frozen;
+
   function startBox(): void {
     if (!gesture) return;
     arc.style.display = "none";
     const [tx, ty] = tileAt(gesture.x0, gesture.y0);
-    game.aeTimerF = 4;
-    runtime.stepAe({ x: tx, y: ty });
-    if (!game.boxSelecting) return;
+    map.boxStart = { x: tx, y: ty };
     box = { x: gesture.sx, y: gesture.sy };
     updateBox();
+    refresh();
     navigator.vibrate?.(30);
   }
 
@@ -580,17 +632,11 @@ export function attachTouchControls(
     const x = Math.max(0, Math.min(game.mapWidth - 1, tx));
     const y = Math.max(0, Math.min(rowLimit() - 1, ty));
     map.boxEnd = { x, y };
-    game.BCounter = Math.min(x, game.boxAnchorColumn) - 1;
-    game.CCounter = Math.min(y, game.boxAnchorRow) - 1;
-    game.DCounter = Math.abs(x - game.boxAnchorColumn) + 1;
-    game.ECounter = Math.abs(y - game.boxAnchorRow) + 1;
   }
 
   function cancelBox(): void {
     box = null;
-    map.boxEnd = null;
-    game.boxSelecting = false;
-    game.inputT = false;
+    map.boxStart = map.boxEnd = null;
   }
 
   /** Let an outstanding key sequence release its keys first. */
@@ -609,7 +655,11 @@ export function attachTouchControls(
     map.preview = null;
     if (game.barMode === 3 || game.barMode === 4) runtime.stepLegacyL(-1);
     if (game.barMode === 2) runtime.stepZAh();
-    if (game.barMode === 1) clearGameplaySelection(runtime);
+    freshBox = false;
+    if (game.barMode === 1) {
+      clearGameplaySelection(runtime);
+      restoreSquadMarks(runtime);
+    }
     return game.barMode === 0;
   }
 
@@ -634,6 +684,18 @@ export function attachTouchControls(
     refresh();
   }
 
+  function sendForWeapons(code: number): boolean {
+    if (!screen.buildingMenuOpen || script) return false;
+    if (!equipGroup(runtime, code)) return false;
+    lastOrder = null;
+    game.barMode = 1;
+    game.selectedId = 0;
+    runtime.runSelectionFlagsRefresh(true, true, false, false);
+    map.feedback = null;
+    refresh();
+    return true;
+  }
+
   const controls: TouchControls = {
     bindKey(button: HTMLElement, key: OriginalKeyName) {
       const up = () => { if (button.dataset.down) { delete button.dataset.down; keys.release(key); } };
@@ -645,23 +707,54 @@ export function attachTouchControls(
       });
       button.addEventListener("pointerup", up);
       button.addEventListener("pointercancel", up);
+      button.addEventListener("lostpointercapture", up);
+      window.addEventListener("blur", up);
       button.addEventListener("contextmenu", (event) => event.preventDefault());
     },
     get boxing() { return box !== null; },
     get busy() { return script !== null; },
+    get canStore() {
+      return freshBox && !box && game.barMode === 1 && game.selectionGroup === 4 && !!runtime.mainArrays.aByte[4][0];
+    },
     squad(row, action) {
-      if (game.loopMode !== 1 || game.choosingChief || game.barMode > 1 || script) return;
+      if (game.loopMode !== 1 || game.choosingChief || game.barMode > 1 || script || box) return;
+      if (action === "disband") {
+        if (game.selectionGroup === row) closeToMap();
+        writeSquad(runtime, row, []);
+        refresh();
+        return;
+      }
       const store = action === "store";
-      if (store ? game.barMode !== 1 : !runtime.mainArrays.aByte[row]?.[0]) return;
+      if (store ? !controls.canStore : !runtime.mainArrays.aByte[row]?.[0]) return;
+      if (store) {
+        const ids = members(runtime, 4);
+        if (!ids.length) return;
+        writeSquad(runtime, row, ids);
+      }
+      freshBox = false;
       leaving = null;
       lastOrder = null;
       map.feedback = null;
       if (preselected) preselect(0, 0);
       const jump = !store && game.selectionGroup === row;
-      runtime.stepGroupKey(store, row);
+      runtime.stepGroupKey(false, row);
+      restoreSquadMarks(runtime);
       game.selectedId = 0;
       if (jump) screen.updateView();
       refresh();
+    },
+    appointChief(id: number) {
+      if (!game.choosingChief || game.loopMode !== 1 || game.barMode !== 2 || !game.entityFocusFlag ||
+          id < 1 || id > 50 || runtime.denseState[UNIT_HP + id] <= 0 || runtime.denseState[UNIT_AGE + id] < 12) return false;
+      // Target the tapped ID directly. A moving roster must never redirect the confirmation.
+      const index = runtime.mainArrays.r.slice(0, game.frameLayoutAR).indexOf(-id);
+      if (index < 0) return false;
+      game.menuCursor = index;
+      game.selectedId = game.kByte = id;
+      runtime.stepGameplayZAf();
+      const appointed = !game.choosingChief && runtime.mainArrays.aShort[0]?.[17] === id;
+      refresh();
+      return appointed;
     },
     pickInBar(index: number, presses = 1) {
       if (game.barMode !== 2) return;
@@ -671,6 +764,7 @@ export function attachTouchControls(
         // Portraits still use the separate villager selection path. Only the HUD's
         // confirmation button may request demolition, never a single item tap.
         if (code === undefined || code < 0 || presses !== (code === 17 ? 2 : 1)) return;
+        if ((code <= 5 || code === 29) && sendForWeapons(code)) return;
         game.menuCursor = index;
         runtime.stepGameplayZAf();
         if (code === 17 && game.zlYInt === 3) runtime.stepLegacyL(-2);
@@ -708,11 +802,6 @@ export function attachTouchControls(
     },
     fireAt(tx, ty) { map.giveTo(tx, ty); },
     villagerTile: tileOf,
-    adultNear(clientX: number, clientY: number) {
-      const { x, y, on } = screen.locate(clientX, clientY);
-      return on === "map" ? villagerAt(x, y, { x: TILE_W, y: TILE_W, cells: 2, adults: true })?.id ?? 0 : 0;
-    },
-    edgePan,
     selectVillager: selectPortrait,
     setViewedVillager(get: () => number) { viewedVillager = get; },
     setPreselectHandler(handler) { preselectHandler = handler; },
@@ -721,7 +810,7 @@ export function attachTouchControls(
       if (preselected) preselect(0, 0);
       afterInput(() => { if (closeToMap()) refresh(); });
     },
-    cancelBox,
+    cancelGesture: interrupt,
     footprint: () => map.footprint(),
     place() { map.place(); refresh(); },
     command(codes: readonly number[]) {
@@ -729,7 +818,7 @@ export function attachTouchControls(
     },
     openBuildList() { controls.command([10]); },
     openPause() {
-      if (preselected) preselect(0, 0);
+      interrupt();
       afterInput(() => {
         if (!closeToMap()) return;
         openGameplayPause(game);
@@ -775,9 +864,10 @@ export function attachTouchControls(
       screen.centerOn(tx, ty);
     },
     cancel() {
+      freshBox = false;
+      interrupt();
       leaving = null;
       script = null;
-      box = null;
       follow = false;
     },
     afterStep() {

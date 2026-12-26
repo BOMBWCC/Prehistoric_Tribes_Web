@@ -2,17 +2,18 @@ import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { OriginalKey } from "./platform/Input";
 import { oldArt } from "./platform/OldArt";
 import { BUILDING_KEYS, capitalise, labelKey, messageKey, setLabel, ui } from "./text/UiText";
-import { T_BUILDING } from "./core/DataTables";
-import { BLD_KIND, RES_KIND, UNIT_AGE, UNIT_CARRY_AMOUNT, UNIT_CARRY_KIND, UNIT_ENERGY, UNIT_FOOD, UNIT_GENDER, UNIT_HELD_ITEM, UNIT_HOME_X, UNIT_HOME_Y, UNIT_HP, UNIT_MAX_HP, UNIT_SELECTION, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE, UNIT_X, UNIT_Y } from "./core/DenseLayout";
+import { BUILDING_ICONS, previewKind, price } from "./ui/BuildingStatus";
+import { BLD_KIND, RES_KIND, UNIT_AGE, UNIT_CARRY_AMOUNT, UNIT_CARRY_KIND, UNIT_ENERGY, UNIT_FOOD, UNIT_GENDER, UNIT_HELD_ITEM, UNIT_HOME_X, UNIT_HOME_Y, UNIT_HP, UNIT_MAX_HP, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE, UNIT_X, UNIT_Y } from "./core/DenseLayout";
 import type { PauseItem, TouchControls } from "./TouchControls";
-import type { WideScreen } from "./WideScreen";
+import { SHEET_HEIGHT, type WideScreen } from "./WideScreen";
 import { villagerPanelOf } from "./render/WideView";
+import { idle } from "./ui/WorkOrders";
+import { members, SQUADS, type SquadRow } from "./ui/TouchSquads";
 import { attachMiniMap } from "./MiniMap";
 import { hdArt } from "./render/HdArt";
 
 /** The round-3 UI's pictures (scripts/import-hd.mjs copies them from design/). */
 const UI = "hd/ui/";
-const SHEET_HEIGHT = 112; // the bottom sheet's content height (styles.css .hud-sheet)
 
 /**
  * The touch HUD (phase 3, approved by the user 2026-10-17; not in the original), replacing the row
@@ -26,9 +27,9 @@ const SHEET_HEIGHT = 112; // the bottom sheet's content height (styles.css .hud-
  * - bottom right, for the right thumb (round 3): the build button (it opens the original's build
  *   cards, shown as the build list in the bottom sheet), the command button above it (call to arms,
  *   form up, the map -- the original's command bar items) and the squads at the right edge (the
- *   original's 7 / 9 groups); icons only, a long press shows a name;
+ *   original's 7 / 9 groups); hold a saved squad to disband it;
  * - cancel clears the selection or closes the open panel;
- * - placing a building: ✕ goes back to the list. A tick at the footprint's corner confirms a valid site;
+ * - placing a building: ✕ goes back to the list. ✓ on the prompt confirms a valid site;
  * - a building's bar (one tap on it) as the building panel in the bottom sheet, ✓ left of its ✕
  *   when something waits for confirming; a weapon or spell for a villager is aimed by tapping one.
  */
@@ -40,7 +41,7 @@ export function attachHud(
   touch: TouchControls,
   openSettings: () => void,
   openHelp: () => void,
-  notify: (text: string, icon?: string, alert?: boolean) => void,
+  notify: (text: string, icon?: string, alert?: boolean) => (() => void) | undefined,
 ): { update(advance?: boolean): void; track(): void } {
   const game = runtime.game;
   const hud = document.createElement("div");
@@ -93,14 +94,20 @@ export function attachHud(
   // ---- top right: the game menu, which pauses the game: a stone plate (pressed while open), the
   // items as plates with glyphs dropping down under it ----
   const menuButton = button("hud-menu-button", "", "a11y.gameMenu");
-  menuButton.innerHTML = `<img class="up" src="${UI}plate-normal.webp" alt=""><img class="down" src="${UI}plate-pressed.webp" alt=""><img class="glyph" src="${UI}glyph-menu.webp" alt="">`;
+  const pausePlate = (glyph: string) =>
+    `<img class="up" src="${UI}plate-normal.webp" alt=""><img class="down" src="${UI}plate-pressed.webp" alt="">${glyph}`;
+  menuButton.innerHTML = pausePlate(
+    `<img class="glyph pause" src="${UI}pause-bones.webp" alt=""><img class="glyph resume" src="${UI}resume-arrow.webp" alt="">`);
   const menuList = document.createElement("div");
   menuList.className = "hud-menu";
+  menuList.id = "pause-menu";
+  menuButton.setAttribute("aria-controls", menuList.id);
+  menuButton.setAttribute("aria-expanded", "false");
   menuList.hidden = true;
   const menuShade = document.createElement("div");
   menuShade.className = "hud-menu-shade";
   menuShade.hidden = true;
-  // The list drops from under the bar (drawn over it), the button sits on the bar.
+  // The vine links hang in front of the foliage, behind the pause button.
   hud.append(menuShade, menuList, bar, menuButton);
   /** The pause menu's screens (Q 10 with a save, 11 without). */
   const inPauseMenu = () => game.screen === 10 || game.screen === 11;
@@ -132,7 +139,7 @@ export function attachHud(
   confirmBox.innerHTML = `<form method="dialog">${img("deco-vine", "deco top")}${img("deco-grass", "deco bottom")}`
     + `<span class="plate">${img("plate-normal")}${img("glyph-quit", "glyph")}</span><p></p>`
     + `<button class="corner yes" value="yes" data-ui-label="a11y.ok">${img("btn-tick")}</button>`
-    + `<button class="corner no" value="no" data-ui-label="a11y.cancel">${img("btn-close")}</button></form>`;
+    + `<button class="corner no" value="no" data-ui-label="a11y.cancel">${img("btn-x")}</button></form>`;
   confirmBox.addEventListener("keydown", (event) => event.stopPropagation());
   app.append(confirmBox);
   const ask = (glyph: string, text: string, then: () => void) => {
@@ -152,127 +159,74 @@ export function attachHud(
     { label: "menu.help", glyph: "help", act: openHelp },
     { label: "menu.quit", glyph: "quit", act: () => ask("quit", ui("confirm.quit"), () => { paused = false; menuList.hidden = true; run("quit"); }) },
   ];
-  const menuEntries = menuItems.map((item) => {
+  const menuEntries = menuItems.map((item, index) => {
     const entry = button("hud-menu-item", "", item.label);
-    entry.innerHTML = `<img class="up" src="${UI}plate-normal.webp" alt=""><img class="down" src="${UI}plate-pressed.webp" alt=""><img class="glyph" src="${UI}glyph-${item.glyph}.webp" alt="">`;
+    entry.style.setProperty("--step", String(index));
+    const face = pausePlate(`<img class="glyph" src="${UI}glyph-${item.glyph}.webp" alt="">`);
+    entry.innerHTML = `<span class="pendant">${face}</span>`;
     entry.addEventListener("click", item.act);
     menuList.append(entry);
     return { entry, item };
   });
 
-  const tip = document.createElement("div");
-  tip.className = "hud-tip";
-  tip.hidden = true;
-  hud.append(tip);
-  /** A long press on `entry` shows `name` beside it (unless `hold` does something instead); the
-   *  returned function tells the click that followed whether it was such a press. */
-  // ---- a weapon dragged from the store onto a villager (user 2026-11-05, docs/modernization-plan.md §5):
-  // a lift on them is the tap on the weapon and the tap on them, the same order, without the prompt in
-  // between; the panel stays. Upward from the icon, so the row still scrolls sideways. ----
-  type WeaponDrag = { pointer: number; x: number; y: number; icon: string; active: boolean; minY: number };
-  let drag: WeaponDrag | null = null;
-  let dragFrame = 0;
-  let dropped = false; // the click after a drag is not a tap
-  let giveTo = 0; // the villager a drop is for, until the aiming is up
-  let giving = false; // Keep the panel open while handing out a weapon.
-  const dragIcon = document.createElement("img");
-  dragIcon.className = "hud-pick-marker";
-  dragIcon.alt = "";
-  dragIcon.width = dragIcon.height = 40;
-  dragIcon.hidden = true;
-  const dragRing = document.createElement("div");
-  dragRing.className = "hud-drag-ring";
-  dragRing.hidden = true;
-  app.append(dragRing, dragIcon);
-  const dropTarget = (x: number, y: number, top: number) => y < top ? touch.adultNear(x, y) : 0;
-  const dragFollow = () => {
-    if (!drag?.active) return;
-    const top = sheet.getBoundingClientRect().top;
-    // Leaving the store crosses the lower scroll band. Pan down only after
-    // a deliberate return stroke, allowing a little finger jitter.
-    if (drag.y < top) touch.edgePan(drag.x, drag.y, top, drag.y - drag.minY >= 10);
-    const target = dropTarget(drag.x, drag.y, top);
-    const area = app.getBoundingClientRect();
-    dragIcon.style.left = `${drag.x - area.left}px`;
-    dragIcon.style.top = `${drag.y - area.top}px`;
-    const tile = target > 0 ? touch.villagerTile(target) : null;
-    dragRing.hidden = !tile;
-    if (tile) {
-      const at = screen.tileToCss(tile[0], tile[1]);
-      const k = screen.tileToCss(1, 1).x - screen.tileToCss(0, 0).x;
-      dragRing.style.left = `${at.x + k / 2}px`;
-      dragRing.style.top = `${at.y + k * 0.6}px`;
-      dragRing.style.width = `${k * 1.2}px`;
-      dragRing.style.height = `${k * 0.7}px`;
+  // Touch capture keeps sending events to the original button even after a
+  // finger slides off it. Cancel its timer and the click that can follow a swipe.
+  let press: { id: number; entry: Element; x: number; y: number } | null = null;
+  let holdTimer = 0;
+  let skipClick = false;
+  const endHold = () => {
+    window.clearTimeout(holdTimer);
+  };
+  const abortPress = () => {
+    if (press) skipClick = true;
+    press = null;
+    endHold();
+  };
+  document.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    abortPress();
+    const secondary = event.pointerType === "touch" && !event.isPrimary;
+    skipClick = secondary;
+    const entry = event.target instanceof Element && event.target.closest("button");
+    if (!entry || !hud.contains(entry)) return;
+    if (secondary) {
+      event.stopPropagation();
+      // A second finger on the HUD (including the box's X) cancels
+      // the map gesture instead of committing either action.
+      touch.cancelGesture();
+      return;
     }
-    dragFrame = requestAnimationFrame(dragFollow);
+    press = { id: event.pointerId, entry, x: event.clientX, y: event.clientY };
+  }, true);
+  const checkPress = (event: PointerEvent) => {
+    if (press?.id !== event.pointerId) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 10) {
+      skipClick = true;
+      endHold();
+    }
   };
-  const dragEnd = () => {
-    cancelAnimationFrame(dragFrame);
-    drag = null;
-    dragIcon.hidden = true;
-    dragRing.hidden = true;
-  };
-  const draggable = (entry: HTMLElement, index: number, code: number) => {
-    entry.addEventListener("dragstart", (event) => event.preventDefault()); // the icon's own picture drag
-    entry.addEventListener("pointerdown", (event) => {
-      dropped = false;
-      if (!drag && (runtime.mainArrays.s[index] ?? 0) > 0) drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, icon: PANEL_ICONS[code] ?? "club", active: false, minY: event.clientY };
-    });
-    entry.addEventListener("pointermove", (event) => {
-      if (drag?.pointer !== event.pointerId) return;
-      if (!drag.active) {
-        const up = drag.y - event.clientY;
-        if (up < 10 || up < Math.abs(event.clientX - drag.x)) return;
-        drag.active = true;
-        try { entry.setPointerCapture(event.pointerId); } catch { /* no capture */ }
-        dragIcon.src = `${UI}${drag.icon}.webp`;
-        dragIcon.hidden = false;
-        dragFrame = requestAnimationFrame(dragFollow);
-      }
-      drag.minY = Math.min(drag.minY, event.clientY);
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-    });
-    entry.addEventListener("pointerup", (event) => {
-      if (drag?.pointer !== event.pointerId) return;
-      if (drag.active) {
-        dropped = true;
-        // The last move and lift can both arrive before the ring's next frame.
-        const target = dropTarget(event.clientX, event.clientY, sheet.getBoundingClientRect().top);
-        if (target > 0 && !touch.busy) {
-          giveTo = target;
-          giving = true;
-          touch.pickInBar(index);
-        }
-      }
-      dragEnd();
-    });
-    entry.addEventListener("pointercancel", (event) => { if (drag?.pointer === event.pointerId) dragEnd(); });
-  };
-  const longPress = (entry: HTMLElement, name: () => string, hold?: () => boolean) => {
-    let timer = 0;
-    let held = false;
-    entry.addEventListener("pointerdown", () => {
-      held = false;
-      timer = window.setTimeout(() => {
-        held = true;
-        if (hold?.()) return;
-        const box = entry.getBoundingClientRect();
-        const area = hud.getBoundingClientRect();
-        tip.textContent = name();
-        tip.style.top = `${box.top - area.top + box.height / 2}px`;
-        tip.style.right = `${area.right - box.left + 8}px`;
-        tip.hidden = false;
-      }, 450);
-    });
-    const end = () => { window.clearTimeout(timer); tip.hidden = true; };
-    entry.addEventListener("pointerup", end);
-    entry.addEventListener("pointercancel", end);
-    entry.addEventListener("pointerleave", end);
-    entry.addEventListener("contextmenu", (event) => event.preventDefault());
-    return () => held;
-  };
+  document.addEventListener("pointermove", checkPress, true);
+  document.addEventListener("pointerup", event => {
+    if (press?.id !== event.pointerId) return;
+    checkPress(event);
+    endHold();
+    press = null;
+  }, true);
+  document.addEventListener("pointercancel", event => {
+    if (press?.id === event.pointerId) abortPress();
+  }, true);
+  document.addEventListener("lostpointercapture", event => {
+    if (press?.id === event.pointerId) abortPress();
+  }, true);
+  window.addEventListener("blur", abortPress);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) abortPress(); });
+  document.addEventListener("click", event => {
+    if (skipClick && event.detail > 0 && event.target instanceof Element &&
+      hud.contains(event.target)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
 
   /** HD digits for a number badge. */
   const digits = (text: string) => Array.from(text, (c) => img(`digit-${c === "/" ? "slash" : c}`)).join("");
@@ -292,8 +246,7 @@ export function attachHud(
     touch.cancelPlacement();
   });
 
-  // The command button: unfolds call to arms, form up, the map upwards; lit (with the running
-  // command's icon at its corner) while call to arms or form up is on. The same item cancels it.
+  // The horn carries the active flag. Tap the crossed flag in its menu to cancel.
   const cmdButton = button("hud-cmd", "", "a11y.commands");
   cmdButton.innerHTML = img("cmd-plate") + img("cmd-horn", "glyph") + img("cmd-arms", "badge");
   const cmdShade = document.createElement("div");
@@ -302,13 +255,20 @@ export function attachHud(
   const cmdMenu = document.createElement("div");
   cmdMenu.className = "hud-cmd-menu";
   cmdMenu.hidden = true;
-  const closeCommands = () => { cmdMenu.hidden = true; cmdShade.hidden = true; };
-  cmdButton.addEventListener("click", () => { cmdMenu.hidden = !cmdMenu.hidden; cmdShade.hidden = cmdMenu.hidden; });
+  const closeCommands = () => {
+    if (cmdMenu.hidden) return;
+    cmdMenu.hidden = true;
+    cmdShade.hidden = true;
+  };
+  cmdButton.addEventListener("click", () => {
+    cmdMenu.hidden = !cmdMenu.hidden;
+    cmdShade.hidden = cmdMenu.hidden;
+  });
   cmdShade.addEventListener("click", closeCommands);
   const miniMap = attachMiniMap(app, runtime, screen);
   const commands = [
-    { glyph: "cmd-arms", name: () => (game.callToArmsActive ? "orders.backToWork" : "orders.callToArms"), active: () => game.callToArmsActive, act: () => order("cmd-arms", game.callToArmsActive, [12, 15]) },
-    { glyph: "cmd-rally", name: () => (game.formUpActive ? "orders.disband" : "orders.formUp"), active: () => game.formUpActive, act: () => order("cmd-rally", game.formUpActive, [11, 14]) },
+    { glyph: "cmd-arms", name: () => (game.callToArmsActive ? "orders.backToWork" : "orders.callToArms"), active: () => game.callToArmsActive, act: () => touch.command([12, 15]) },
+    { glyph: "cmd-rally", name: () => (game.formUpActive ? "orders.disband" : "orders.formUp"), active: () => game.formUpActive, act: () => touch.command([11, 14]) },
     // The villager list: the command bar's VILLAGERS (13), a row of heads (the original's
     // f.r list).
     { glyph: "cmd-villagers", name: () => "orders.villagers", active: () => false, act: () => touch.command([13]) },
@@ -323,7 +283,10 @@ export function attachHud(
   });
   const drawCommands = () => {
     const running = game.callToArmsActive ? "cmd-arms" : game.formUpActive ? "cmd-rally" : "";
-    cmdButton.classList.toggle("lit", running !== "");
+    if (running) {
+      const label = ui(game.callToArmsActive ? "orders.callToArms" : "orders.formUp");
+      if (cmdButton.getAttribute("aria-description") !== label) cmdButton.setAttribute("aria-description", label);
+    } else cmdButton.removeAttribute("aria-description");
     const badge = cmdButton.querySelector<HTMLImageElement>(".badge")!;
     badge.hidden = running === "";
     if (running && !badge.src.endsWith(`${running}.webp`)) badge.src = `${UI}${running}.webp`;
@@ -340,15 +303,7 @@ export function attachHud(
   // ---- form up (rally) and call to arms (UI design "小地图、集结与备战", 2026-10-22; BUG-028, user
   // 2026-10-29; BUG-046, user 2026-11-02): placed like a building, with its code. The order's flag, a
   // villager high, starts on the tile in the middle of the screen and stays on its map tile.
-  // Dragging it moves the preview, and a drag elsewhere moves the
-  // map (TouchControls). Green where it may go and red where not, ✓ at its top right (grey then), ✕ at
-  // the bottom right backs out. Placed, the flag stays on its tile -- it pops, rings spread, then it
-  // blinks -- until the same menu item, now with the cancel icon, cancels the order. ----
-  let ordering = ""; // the order's glyph while its spot is being chosen
-  const order = (glyph: string, running: boolean, codes: number[]) => {
-    if (!running) ordering = glyph;
-    touch.command(codes);
-  };
+  // The placed flag stays on its tile until the command is cancelled from the horn.
   const orderFlag = document.createElement("div");
   orderFlag.className = "hud-order-flag";
   orderFlag.innerHTML = `<i class="ring"></i><i class="ring late"></i><img alt="">`;
@@ -356,101 +311,87 @@ export function attachHud(
   const orderFlagPicture = orderFlag.querySelector("img")!;
   app.append(orderFlag);
 
-  const squadCount = (row: number) => {
-    const members = runtime.mainArrays.aByte[row];
-    let count = 0;
-    for (let i = 0; i < 50; i += 1) if ((members?.[i] ?? 0) !== 0) count += 1;
-    return count;
-  };
-  // The squads (the original's 7 / 9 groups, f.a:[[B rows 2 / 3; user's design 2026-10-21): a head
-  // with the head count at the right edge for each stored squad; a tap selects it. With villagers
-  // selected and a squad free, a dashed "+" stores them there. Long press to replace or disband.
-  const SQUADS = [{ row: 2 }, { row: 3 }] as const;
-  type Squad = (typeof SQUADS)[number];
-  const store = (squad: Squad) => touch.squad(squad.row, "store");
+  // A slot keeps its position even if the other squad is empty. Long press
+  // confirms disband only; an ordinary tap replaces only after a fresh box.
   const squadBox = document.createElement("div");
   squadBox.className = "hud-squads";
-  const squadPop = document.createElement("div");
-  squadPop.className = "hud-squad-pop";
-  squadPop.hidden = true;
-  const replaceButton = button("hud-squad-action", "", "a11y.replaceSquad");
-  replaceButton.innerHTML = img("cmd-replace");
-  const disbandButton = button("hud-squad-action", "", "a11y.disbandSquad");
-  disbandButton.innerHTML = img("cmd-disband");
-  squadPop.append(replaceButton, disbandButton);
-  let popFor: Squad | null = null;
-  const closePop = () => { squadPop.hidden = true; popFor = null; };
-  replaceButton.addEventListener("click", () => { if (popFor) store(popFor); closePop(); });
-  // Not in the original (it only stores and recalls): the squad's member row is cleared, and its
-  // members' group marks (909 + id) with it -- left behind, storing someone else there later kept
-  // the old members marked (BUG-053).
-  disbandButton.addEventListener("click", () => {
-    if (popFor) {
-      const members = runtime.mainArrays.aByte[popFor.row];
-      for (const id of members ?? []) if (id > 0 && runtime.denseState[UNIT_SELECTION + id] === popFor.row) runtime.denseState[UNIT_SELECTION + id] = 0;
-      members?.fill(0);
-      if (game.selectionGroup === popFor.row) touch.closeBars();
-      else drawSquads();
+  let question: { row: SquadRow; action: "store" | "disband" } | null = null;
+  const askSquad = (row: SquadRow, action: "store" | "disband") => {
+    question = { row, action };
+    hudView.update(false);
+  };
+  document.addEventListener("pointerdown", event => {
+    if (!question || !(event.target instanceof Element) || sheet.contains(event.target)) return;
+    question = null;
+    hudView.update(false);
+    // Dismiss on a map tap without giving an order underneath the prompt.
+    if (event.target === screen.element) {
+      event.preventDefault();
+      event.stopPropagation();
     }
-    closePop();
-  });
-  document.addEventListener("pointerdown", (event) => {
-    const target = event.target as Node;
-    if (!squadPop.hidden && !squadPop.contains(target) && !squadBox.contains(target)) closePop();
-  });
-  const squadChips = SQUADS.map((squad, index) => {
+  }, true);
+  const squadChips = SQUADS.map((row, index) => {
     const chip = button("hud-squad", "");
-    setLabel(chip, "hud.squad", { n: index + 1 });
-    chip.innerHTML = `${img("pt-man", "head")}<span class="count"></span>`;
-    const held = longPress(chip, () => ui("hud.squad", { n: index + 1 }), () => {
-      popFor = squad;
-      replaceButton.hidden = game.barMode !== 1;
-      const box = chip.getBoundingClientRect();
-      const area = hud.getBoundingClientRect();
-      squadPop.style.top = `${box.top - area.top + box.height / 2}px`;
-      squadPop.style.right = `${area.right - box.left + 8}px`;
-      squadPop.hidden = false;
-      return true;
+    chip.dataset.squad = String(index + 1);
+    chip.style.gridRow = String(index + 1);
+    chip.innerHTML = img("cmd-villagers", "head") + img("digit-" + (index + 1), "number")
+      + img("squad-plus", "add") + '<span class="count"></span>';
+    chip.addEventListener("pointerdown", event => {
+      if (press?.id !== event.pointerId || chip.classList.contains("plus")) return;
+      holdTimer = window.setTimeout(() => {
+        if (!chip.getClientRects().length || !members(runtime, row).length) return;
+        skipClick = true;
+        askSquad(row, "disband");
+      }, 450);
     });
-    chip.addEventListener("click", () => { if (!held()) touch.squad(squad.row, "recall"); });
+    chip.addEventListener("pointerleave", () => { if (press?.entry === chip) endHold(); });
+    chip.addEventListener("contextmenu", event => event.preventDefault());
+    chip.addEventListener("click", () => {
+      if (question || touch.boxing) return;
+      viewing = 0;
+      if (!touch.canStore) touch.squad(row, "recall");
+      else if (members(runtime, row).length) askSquad(row, "store");
+      else touch.squad(row, "store");
+    });
     squadBox.append(chip);
-    return { chip, squad, count: chip.querySelector<HTMLElement>(".count")!, shown: "" };
+    return { chip, row, count: chip.querySelector<HTMLElement>(".count")!, shown: -1 };
   });
-  const plusChip = button("hud-squad plus", "", "a11y.newSquad");
-  plusChip.innerHTML = `${img("pt-man", "head")}<b>+</b>`;
-  plusChip.addEventListener("click", () => {
-    const free = SQUADS.find((squad) => squadCount(squad.row) === 0);
-    if (free && game.barMode === 1) store(free);
-  });
-  squadBox.append(plusChip);
   const drawSquads = () => {
     for (const entry of squadChips) {
-      const count = squadCount(entry.squad.row);
-      entry.chip.hidden = count === 0;
-      entry.chip.classList.toggle("active", game.selectionGroup === entry.squad.row);
-      entry.chip.classList.toggle("held", popFor === entry.squad);
-      const text = String(count);
-      if (text !== entry.shown) { entry.shown = text; entry.count.innerHTML = digits(text); }
+      const { chip, row } = entry;
+      const count = members(runtime, row).length;
+      chip.hidden = !count && !touch.canStore && !touch.boxing;
+      chip.disabled = touch.boxing || !!question;
+      const selected = game.selectionGroup === row;
+      chip.classList.toggle("active", selected);
+      chip.setAttribute("aria-pressed", String(selected));
+      if (count === entry.shown) continue;
+      entry.shown = count;
+      chip.classList.toggle("plus", !count);
+      setLabel(chip, count ? "hud.squad" : "a11y.newSquad", { n: row - 1, count });
+      entry.count.innerHTML = count ? digits(String(count)) : "";
     }
-    plusChip.hidden = !(game.barMode === 1 && SQUADS.some((squad) => squadCount(squad.row) === 0));
   };
 
-  hud.append(cmdShade, squadBox, squadPop, cmdMenu, cmdButton, buildButton, fab);
+  hud.append(cmdShade, squadBox, cmdMenu, cmdButton, buildButton, fab);
 
   // ---- left of it: the actions that apply right now ----
   const actions = document.createElement("div");
   actions.className = "hud-actions";
   hud.append(actions);
-  const left = button("hud-action", "◀", "a11y.left");
-  const right = button("hud-action", "▶", "a11y.right");
-  const cancel = button("hud-action cancel", "✕", "a11y.cancel");
-  const cancelBox = button("hud-action cancel", "✕", "a11y.cancelBox");
+  // Fallback for an original horizontal list without a touch sheet.
+  const left = button("hud-action prev", "", "a11y.left");
+  const right = button("hud-action next", "", "a11y.right");
+  left.innerHTML = right.innerHTML = img("btn-next");
+  const cancel = button("hud-action cancel", "", "a11y.cancel");
+  const cancelBox = button("hud-action cancel", "", "a11y.cancelBox");
+  cancel.innerHTML = cancelBox.innerHTML = img("btn-x");
   actions.append(left, right, cancelBox, cancel);
   touch.bindKey(left, OriginalKey.LEFT);
   touch.bindKey(right, OriginalKey.RIGHT);
   // Aiming a weapon or spell, it goes back to the building menu only.
   cancel.addEventListener("click", () => (picking ? touch.cancelAim() : touch.closeBars()));
-  cancelBox.addEventListener("click", () => touch.cancelBox());
+  cancelBox.addEventListener("click", () => touch.cancelGesture());
 
   // ---- the bottom sheet (round 3): one panel for the build list (and, later, the building and
   // villager panels), sliding up from the bottom, a ✕ at its top right ----
@@ -459,13 +400,14 @@ export function attachHud(
   sheet.hidden = true;
   sheet.innerHTML = img("deco-grass", "deco bottom") + img("deco-vine", "deco top");
   const sheetClose = button("hud-sheet-close", "", "a11y.close");
-  sheetClose.innerHTML = img("btn-close");
+  sheetClose.innerHTML = img("btn-x");
   // Return from portrait details without dismissing the underlying group or roster.
   sheetClose.addEventListener("click", () => {
+    if (question) { question = null; hudView.update(false); return; }
     if (confirming) { confirming = false; drawBuildingMenu(); return; }
     if (viewing) { viewing = 0; hudView.update(false); return; } // back to the row of several villagers
     if (insideId) { insideId = 0; hudView.update(false); return; } // back to the building
-    if (choosing) { candidateSheet = false; return; } // a chief must still be chosen
+    if (choosing) return;
     touch.closeBars();
   });
   hud.append(sheet);
@@ -474,31 +416,21 @@ export function attachHud(
   // in their order, one size each, the price as a badge at the right (never red: being short does
   // not stop the placing, user 2026-10-17 / UI design 2026-10-22), pages swiped sideways; a tap picks
   // a card directly to start placing.
-  const BUILDING_ICONS = ["armoury", "gym", "hut", "chiefs-hut", "kitchen", "range", "store", "disco", "sanctuary", "pia-center", "nursery", "tower"];
   const buildList = document.createElement("div");
   buildList.className = "hud-sheet-list";
   const pageDots = document.createElement("div");
   pageDots.className = "hud-sheet-dots";
   sheet.append(buildList, pageDots, sheetClose);
-  /** A price in t138 rows 10 wood, 11 stone, 12 bones: column 0..11 a building kind's level-1 price
-   *  (hut 15 / 5), which is also what its upgrade shows; 12 + n weapon n, 20..22 the traps. */
-  const price = (column: number) => {
-    const table = runtime.packedOffsets[T_BUILDING] ?? 0;
-    return [10, 11, 12].map((row) => runtime.packedBytes[table + row * 26 + column] ?? 0);
-  };
   const RESOURCES = ["wood", "stone", "bones"];
-  /** A price's resources that cost something: an icon and the number each. */
   const priceHtml = (need: number[]) => need
-    .map((amount, i) => (amount > 0 ? `<span>${img(`icon-${RESOURCES[i]}`)}<span class="n">${digits(String(amount))}</span></span>` : ""))
+    .map((amount, i) => (amount > 0 ? `<span data-material="${i}">${img(`icon-${RESOURCES[i]}`)}<span class="n">${digits(String(amount))}</span></span>` : ""))
     .join("");
   let shownKinds = "";
-  let shownCosts = "";
   const drawBuildList = () => {
     const kinds = screen.buildKinds();
     const key = kinds.join(",");
     if (key !== shownKinds) {
       shownKinds = key;
-      shownCosts = "";
       buildList.scrollLeft = 0;
       buildList.replaceChildren(...kinds.map((kind, index) => {
         const entry = document.createElement("button");
@@ -506,18 +438,10 @@ export function attachHud(
         entry.className = "hud-card";
         setLabel(entry, BUILDING_KEYS[kind] ?? "");
         entry.dataset.kind = String(kind);
-        entry.innerHTML = `<span class="pic">${img(`ub-${BUILDING_ICONS[kind]}`)}</span><span class="cost"></span>`;
+        entry.innerHTML = `<span class="pic">${img(`ub-${BUILDING_ICONS[kind]}`)}</span><span class="cost">${priceHtml(price(runtime, kind))}</span>`;
         entry.addEventListener("click", () => touch.pickInBar(index));
         return entry;
       }));
-    }
-    const costs = kinds.map((kind) => price(kind).join("/")).join(",");
-    if (costs !== shownCosts) {
-      shownCosts = costs;
-      for (const entry of Array.from(buildList.children) as HTMLElement[]) {
-        const need = price(Number(entry.dataset.kind));
-        entry.querySelector(".cost")!.innerHTML = priceHtml(need);
-      }
     }
     drawDots(buildList, kinds.length, 97);
   };
@@ -531,13 +455,6 @@ export function attachHud(
   };
   buildList.addEventListener("scroll", () => drawBuildList());
 
-  // ---- choosing a new chief (the original's K:Z with its row of candidates, w == 2, f.r:[B = -id):
-  // the game goes on (user, 2026-10-17/28). As when a villager is tapped: a tap on one opens their
-  // villager panel and puts the chief's head with a tick over them; the tick makes them chief (FIRE,
-  // FIRE in the row); another tap picks someone else. The panel's ✕ only closes the panel: a
-  // chief must be chosen. UI design "选族长" (2026-10-29): the prompt shows the chief's camp and no ✕;
-  // the hat (chief-hat) with ✓ at its bottom right; once confirmed "<name> 当上了族长" and the hat
-  // stays over them a moment, then fades. ----
   // The prompt (UI design "提示与消息" D, 2026-10-27): a panel at the bottom like the sheet, the
   // icon and the words in the middle; ✓ (the function button) on its top edge.
   const promptPanel = (icon: string) => {
@@ -548,35 +465,45 @@ export function attachHud(
     hud.append(panel);
     return { panel, icon: panel.querySelector<HTMLImageElement>(".icon")!, words: panel.querySelector("span")! };
   };
-  const chiefPrompt = promptPanel("hd/buildings/3-1.webp"); // the chief's camp
-  const candidates = () => {
-    if (!game.choosingChief || game.barMode !== 2 || game.loopMode !== 1) return [];
-    const row = Array.from(runtime.mainArrays.r.slice(0, game.frameLayoutAR));
-    return row.length > 0 && row.every((value) => value < 0) ? row.map((value) => -value) : [];
-  };
+  const boxPrompt = promptPanel("cmd-villagers");
+  boxPrompt.words.dataset.ui = "panel.boxSelect";
+  // The prompt and the selected villager's details share a single, mandatory choice.
+  const chiefPrompt = promptPanel("chief-hat");
+  chiefPrompt.panel.classList.add("hud-chief-prompt");
   let choosing = false;
   let candidate = 0;
-  let candidateSheet = false; // the candidate's villager panel is open
+  const eligible = (id: number) => id > 0 && id <= 50 && runtime.denseState[UNIT_HP + id] > 0 &&
+    runtime.denseState[UNIT_AGE + id] >= 12;
+  let dismissAgeHint: (() => void) | undefined;
   const tapWhileChoosing = (villager: number) => {
-    if (villager <= 0 || !candidates().includes(villager)) { notify(ui("chief.adultsOnly"), "chief-hat"); return; }
+    if (!villager) return;
+    if (!eligible(villager)) {
+      dismissAgeHint = notify(ui("chief.adultsOnly"), "pt-child");
+      return;
+    }
+    dismissAgeHint?.();
+    dismissAgeHint = undefined;
     candidate = villager;
-    candidateSheet = true;
   };
   let crowned = 0; // the new chief, while the hat stays over them
   let crownedUntil = 0;
   const CROWNED_MS = 1800; // the hat's stay, its fade (styles.css) included
   const confirmChief = () => {
-    const index = candidates().indexOf(candidate);
-    if (index < 0) return;
-    touch.pickInBar(index, 2);
-    crowned = candidate;
+    const id = candidate;
+    if (!eligible(id) || !touch.appointChief(id)) return;
+    crowned = id;
     crownedUntil = performance.now() + CROWNED_MS;
-    notify(ui("chief.chosen", { name: capitalise(runtime.unitNames[candidate] ?? "") }), "chief-hat");
+    notify(ui("chief.chosen", { name: capitalise(runtime.unitNames[id] ?? "") }), "chief-hat");
+    track();
   };
-  const chiefMark = button("hud-chief-mark", "", "a11y.makeChief");
-  chiefMark.innerHTML = img("chief-hat", "hat") + img("btn-tick", "tick");
+  const chiefMark = document.createElement("div");
+  chiefMark.className = "hud-chief-mark";
+  chiefMark.innerHTML = img("chief-hat", "hat");
   chiefMark.hidden = true;
-  chiefMark.addEventListener("click", confirmChief);
+  const chiefConfirm = button("hud-chief-confirm", "", "a11y.makeChief");
+  chiefConfirm.innerHTML = img("btn-tick");
+  chiefConfirm.addEventListener("click", confirmChief);
+  sheet.append(chiefConfirm);
   app.append(chiefMark);
 
   // ---- the building panel (round 3, user 2026-10-20/21): a building selected with one tap shows
@@ -591,7 +518,6 @@ export function attachHud(
   // makes one more, the small − beside a count above 0 one fewer (BUG-058, user
   // 2026-11-03: no swipe). The chief's camp shows the faint "nothing to do here". ----
   const ARMOURY = 0;
-  const STORE = 6;
   const CHIEFS_HUT = 3;
   const barCodes = () => Array.from(runtime.mainArrays.r.slice(0, game.frameLayoutAR));
   /** The open building's kind; -1 for the command bar. */
@@ -614,7 +540,7 @@ export function attachHud(
   const costHtml = (code: number, kind: number) => {
     const column = code === 16 ? kind : kind === ARMOURY && code >= 0 && code <= 8 ? (code <= 5 ? 12 + code : 14 + code) : -1;
     if (column < 0) return "";
-    return `<span class="cost"><span class="line">${priceHtml(price(column))}</span></span>`;
+    return `<span class="cost"><span class="line">${priceHtml(price(runtime, column, code === 16))}</span></span>`;
   };
   /** Left-to-right group of a bar code: demolish, repair, upgrade, own items, villagers. */
   const group = (code: number) => (code === 17 ? 0 : code === 26 || code === 28 ? 1 : code === 16 || code === 27 ? 2 : code < 0 ? 4 : 3);
@@ -644,9 +570,18 @@ export function attachHud(
   // in the sheet, closed with its ✕.
   const noticeRow = document.createElement("div");
   noticeRow.className = "hud-sheet-confirm";
-  sheet.append(panelRow, confirmRow, noticeRow, sheetTick);
+  const squadPrompt = document.createElement("div");
+  squadPrompt.className = "hud-prompt-line hud-squad-question";
+  squadPrompt.setAttribute("role", "status");
+  sheet.append(panelRow, confirmRow, noticeRow, squadPrompt, sheetTick);
   let confirming = false;
   sheetTick.addEventListener("click", () => {
+    if (question) {
+      const { row, action } = question;
+      question = null;
+      touch.squad(row, action);
+      return;
+    }
     if (confirming) {
       confirming = false;
       const at = barCodes().indexOf(17);
@@ -667,8 +602,6 @@ export function attachHud(
     }
     if (buildingKind() === ARMOURY && code <= 5) { touch.adjustInBar(index, 1); return; }
     if (code === 17) { confirming = true; drawBuildingMenu(); return; }
-    // The command bar's form up / call to arms: their spot is chosen as from the command button.
-    if (code === 11 || code === 12) ordering = code === 11 ? "cmd-rally" : "cmd-arms";
     touch.pickInBar(index);
   };
   const drawBuildingMenu = () => {
@@ -704,21 +637,16 @@ export function attachHud(
         entry.dataset.code = String(code);
         entry.setAttribute("aria-label", itemName(code));
         entry.innerHTML = `${code < 0 ? portrait(-code, kind) : img(PANEL_ICONS[code] ?? "nothing")}<span class="n"></span>${costHtml(code, kind)}`;
-        const held = longPress(entry, () => itemName(code), () => drag?.active ?? false);
-        if (kind === STORE && code >= 0 && code <= 5) draggable(entry, index, code);
+        entry.addEventListener("dragstart", event => event.preventDefault());
         if (kind === ARMOURY && code >= 0 && code <= 5) {
           const fewer = document.createElement("span");
           fewer.className = "fewer";
           fewer.setAttribute("role", "button");
           setLabel(fewer, "a11y.fewer");
-          fewer.textContent = "−";
           fewer.addEventListener("click", (event) => { event.stopPropagation(); touch.adjustInBar(index, -1); });
           entry.append(fewer);
         }
-        entry.addEventListener("click", () => {
-          if (dropped) { dropped = false; return; }
-          if (!held()) tapBarItem(index, code);
-        });
+        entry.addEventListener("click", () => tapBarItem(index, code));
         items.push(entry);
       });
       panelRow.replaceChildren(...items);
@@ -809,38 +737,71 @@ export function attachHud(
       <span class="hud-col bars">${statBar("heart", (e[UNIT_HP + id] ?? 0) / maxHp, String(e[UNIT_HP + id] ?? 0))}${statBar("hunger", (e[UNIT_FOOD + id] ?? 0) / 99)}${statBar("sleep", (e[UNIT_ENERGY + id] ?? 0) / 99)}</span>
       <span class="hud-col skills">${skills.join("")}</span></span></span>`;
   };
-  /** Our villagers selected together: the selection's group row (f.a[f.F], -1 for one villager) --
-   *  the list e(byte) gives the orders to and the squads' head count is taken from (BUG-053: the
-   *  group marks 909 + id could keep people the row no longer has). */
-  const groupIds = () => {
+  // The roster, box selection and saved squads share the same scrolling row.
+  const filters = document.createElement("div");
+  filters.className = "hud-filters";
+  sheet.append(filters);
+  let filter = "all";
+  const choices = [
+    ["all", "cmd-villagers"], ["idle", "empty-hand"], ["armed", "spear"], ["children", "pt-child"],
+  ].map(([key, icon]) => {
+    const entry = button("hud-filter", "", "roster." + key);
+    entry.innerHTML = img(icon);
+    entry.addEventListener("click", () => {
+      filter = key;
+      groupRow.scrollLeft = 0;
+      hudView.update(false);
+    });
+    filters.append(entry);
+    return { key, entry };
+  });
+  const rosterIds = () => {
     const e = runtime.denseState;
-    if (game.selectionGroup < 0) return [];
-    const ids = Array.from(runtime.mainArrays.aByte[game.selectionGroup] ?? []).filter((id) => id > 0 && (e[UNIT_HP + id] ?? 0) > 0);
-    return [...new Set(ids)];
+    const ids = barCodes().filter(code => code < 0 && code >= -50 && e[UNIT_HP - code] > 0).map(code => -code);
+    return ids.filter(id => {
+      const child = e[UNIT_TYPE + id] === 17 || e[UNIT_AGE + id] < 12;
+      const weapon = e[UNIT_HELD_ITEM + id];
+      if (filter === "children") return child;
+      if (filter === "armed") return weapon >= 0 && weapon <= 5;
+      if (filter === "idle") return !child && id !== runtime.mainArrays.aShort[0][17] && idle(runtime, id);
+      return true;
+    });
   };
   let shownGroup = "";
-  const drawGroup = (ids: number[]) => {
+  let listSource = "";
+  const drawGroup = (ids: number[], roster: boolean) => {
     const e = runtime.denseState;
-    const key = ids.map((id) => `${id}:${e[UNIT_HELD_ITEM + id]}`).join(",");
+    const source = roster ? "roster" : String(game.selectionGroup);
+    if (source !== listSource) { groupRow.scrollLeft = 0; listSource = source; }
+    const key = source + ":" + ids.map(id =>
+      [id, e[UNIT_HELD_ITEM + id], e[2222 + id], e[UNIT_TYPE + id] === 17, e[UNIT_AGE + id], e[UNIT_GENDER + id],
+        id === runtime.mainArrays.aShort[0][17], runtime.unitNames[id]].join("/")).join(",");
     if (key === shownGroup) return;
     shownGroup = key;
-    groupRow.replaceChildren(...ids.map((id) => {
-      const entry = document.createElement("button");
-      entry.type = "button";
-      entry.className = "hud-item hud-member";
-      entry.setAttribute("aria-label", capitalise(runtime.unitNames[id] ?? ""));
+    groupRow.replaceChildren(...ids.map(id => {
+      const entry = button("hud-item hud-member", "");
+      entry.dataset.id = String(id);
+      if (roster) entry.dataset.code = String(-id);
       const held = e[UNIT_HELD_ITEM + id] ?? 9;
-      entry.innerHTML = `${portrait(id, -1)}${img(PANEL_ICONS[held] && held < 9 ? PANEL_ICONS[held]! : "empty-hand", "weapon")}`;
-      entry.addEventListener("click", () => { viewing = id; hudView.update(false); });
+      const item = held >= 0 && held < 9 ? PANEL_ICONS[held] : "empty-hand";
+      entry.setAttribute("aria-label", [capitalise(runtime.unitNames[id] ?? ""), held < 9 ? itemName(held) : ""].filter(Boolean).join(" · "));
+      entry.innerHTML = portrait(id, -1) + img(item, "weapon");
+      entry.addEventListener("click", () => {
+        if (roster) tapBarItem(0, -id);
+        else { viewing = id; hudView.update(false); }
+      });
       return entry;
     }));
+    if (!ids.length) groupRow.innerHTML = '<span class="hud-no-members">' + digits("0") + '</span>';
   };
-  groupRow.addEventListener("scroll", () => drawDots(groupRow, groupRow.childElementCount, 66));
-  // One of several selected villagers shown alone (UI design "多选：看单人（返回）", 2026-10-23): the
+  groupRow.addEventListener("scroll", () => {
+    if (!groupRow.hidden) drawDots(groupRow, groupRow.childElementCount, 66);
+  });
+  // A list member shown alone (UI design "多选：看单人（返回）", 2026-10-23): the
   // selection stays as it is; their panel is the original's, drawn privately (villagerPanelOf),
   // again every few seconds while it shows; ✕ turns into back.
   let viewing = 0;
-  let soloId = 0; // the one villager whose panel shows (picked, or a squad of one)
+  let soloId = 0; // Single tap on the map, outside a list.
   let viewedId = 0;
   let viewedCells: typeof runtime.villagerPanelDraft = [];
   let viewedAt = 0;
@@ -882,11 +843,24 @@ export function attachHud(
   const VILLAGER_H = 24; // game pixels: about a grown villager's height (the rally's icon, BUG-028)
   const ACTION_FLASH_MS = 800;
 
-  // ---- placing a building (UI design "放置建筑", 2026-10-22): the building's level-1 HD picture as a
-  // ghost over its footprint, a green patch under it, a tick at its top right; where the original
-  // does not allow it (c(int,int)'s r:Z, its "!" instead of the arrow) the ghost and patch turn red
-  // and the tick grey, and a tap on it does nothing. The ghost is dragged to move it
-  // (TouchControls); the original's own preview is not drawn (WideView). ----
+  // The target follows its map tile. Only the two buttons at the corner
+  // of the bottom prompt commit or cancel the placement.
+  const placement = promptPanel("build-a");
+  placement.panel.classList.add("hud-placement");
+  // Use the same pending flags as stepLegacyX. They are reset on cancel,
+  // unlike the active flags which also drive the horn badge.
+  const placementTarget = () => {
+    if (game.barMode !== 3 || !runtime.touchMap?.preview) return null;
+    if (game.cSInt === 100) {
+      const flag = game.xOFlag ? "cmd-arms" : "cmd-rally";
+      return { flag, picture: UI + flag + ".webp", icon: flag,
+        label: game.xOFlag ? "orders.callToArms" : "orders.formUp" };
+    }
+    const kind = previewKind(runtime);
+    return kind < 0 ? null : { flag: "", picture: `hd/buildings/${kind}-1.webp`,
+      icon: "ub-" + BUILDING_ICONS[kind], label: BUILDING_KEYS[kind] };
+  };
+  let preview: ReturnType<typeof placementTarget> = null;
   const ghost = document.createElement("div");
   ghost.className = "hud-ghost";
   ghost.hidden = true;
@@ -896,15 +870,9 @@ export function attachHud(
   const placeTick = button("hud-place", "", "a11y.place");
   placeTick.innerHTML = img("btn-tick");
   placeTick.hidden = true;
-  app.append(ghost, placeTick);
+  app.append(ghost);
+  hud.append(placeTick);
   placeTick.addEventListener("click", () => touch.place());
-  /** The building kind (0..11) whose site f.s places: t138[416 + kind] (S.site's table), or -1. */
-  const placedKind = (s: number) => {
-    const table = runtime.packedOffsets[T_BUILDING] ?? 0;
-    for (let kind = 0; kind < 12; kind += 1) if ((runtime.packedBytes[table + 416 + kind] ?? -1) === s) return kind;
-    return -1;
-  };
-  /** Every display frame: keeps the tick on the footprint while the map is dragged. */
   /** One selected villager's job, for the icon that stays on it (user, 2026-10-26): his work spot --
    *  the original's return position (6262 / 6363: the tree, rock, bush or fish he keeps going back
    *  to, or where he was sent) -- or the animal he hunts (his target, 3131 / 3232), with the icon the
@@ -936,7 +904,7 @@ export function attachHud(
     const onMap = screen.touchPlay && game.loopMode === 1 && game.barMode === 1 && !screen.frozen;
     const feedback = runtime.touchMap?.feedback;
     const flash = onMap && feedback && performance.now() - feedback.at < ACTION_FLASH_MS ? feedback : null;
-    const job = flash ?? (onMap && screen.villagerSheet ? jobIcon(soloId) : null);
+    const job = flash?.work?.assigned.length === 0 ? null : flash ?? (onMap && screen.villagerSheet ? jobIcon(soloId) : null);
     const icon = job?.icon ?? 0;
     if (job && icon) {
       const frames = ACTION_FRAMES[icon] ?? 1;
@@ -968,7 +936,7 @@ export function attachHud(
       const spot = screen.tileToCss(game.outerLoopRowEndMarker[0]!, game.outerLoopRowEndMarker[1]!);
       Object.assign(orderFlag.style, { left: `${spot.x + k22 / 2 - flagSize / 2}px`, top: `${spot.y + (k22 * 16) / 22 - flagSize}px`, width: `${flagSize}px`, height: `${flagSize}px` });
     }
-    // The chief's hat and its tick over the new chief's candidate; the hat alone, fading, over the new chief.
+    // The chief's hat over the new chief's candidate; the hat alone, fading, over the new chief.
     if (crowned && performance.now() > crownedUntil) crowned = 0;
     const wearer = choosing && candidate > 0 ? candidate : crowned;
     const hat = wearer > 0 && !screen.frozen ? touch.villagerTile(wearer) : null;
@@ -977,8 +945,9 @@ export function attachHud(
     if (hat) {
       const head = screen.tileToCss(hat[0], hat[1]);
       const k = screen.tileToCss(1, 1).x - screen.tileToCss(0, 0).x;
-      chiefMark.style.left = `${head.x + k / 2}px`;
-      chiefMark.style.top = `${head.y - k * 0.12}px`;
+      const scale = k / 22;
+      chiefMark.style.left = `${head.x + k / 2 + runtime.denseState[UNIT_OFFSET_X + wearer] * scale}px`;
+      chiefMark.style.top = `${head.y + (runtime.denseState[UNIT_OFFSET_Y + wearer] - 3) * scale}px`;
     }
     // The aimed item over the chosen villager's head.
     const tile = picking && pickTarget > 0 ? touch.villagerTile(pickTarget) : null;
@@ -990,19 +959,21 @@ export function attachHud(
       marker.style.top = `${head.y - k * 0.35}px`;
     }
     const area = touch.footprint();
-    // An order's spot (f.s 100, chosen through the menu) or a building's site.
-    const spot = area && game.cSInt === 100 && ordering !== "" ? ordering : "";
-    const kind = area && !spot ? placedKind(game.cSInt) : -1;
-    if (!area || (kind < 0 && !spot) || screen.frozen || picking) { placeTick.hidden = true; ghost.hidden = true; return; }
+    if (!area || !preview || screen.frozen) { placeTick.hidden = true; ghost.hidden = true; return; }
+    const spot = preview.flag;
     const from = screen.tileToCss(area.column, area.row);
     const to = screen.tileToCss(area.column + area.columns, area.row + area.rows);
-    const blocked = !game.cRFlag;
+    // A fixed confirmation button must never place a target panned out of view.
+    const bounds = screen.placementBounds();
+    const cx = (from.x + to.x) / 2, cy = (from.y + to.y) / 2;
+    const visible = cx >= 0 && cx < screen.element.clientWidth && cy >= bounds.top && cy < bounds.bottom;
+    const blocked = !game.cRFlag || !visible;
+    if (placeTick.disabled !== blocked) placeTick.disabled = blocked;
     ghost.classList.toggle("order", spot !== "");
     ghost.classList.toggle("blocked", blocked);
     placeTick.classList.toggle("blocked", blocked);
-    placeTick.setAttribute("aria-disabled", String(blocked));
     Object.assign(ghostPatch.style, { left: `${from.x}px`, top: `${from.y}px`, width: `${to.x - from.x}px`, height: `${to.y - from.y}px` });
-    const src = spot ? `hd/ui/${spot}.webp` : `hd/buildings/${kind}-1.webp`;
+    const src = preview.picture;
     if (!ghostPicture.src.endsWith(src)) ghostPicture.src = src;
     // The picture at the map's scale: its pixels / the HD scale = game pixels, standing on the footprint
     // (an order's flag: a villager high).
@@ -1010,23 +981,10 @@ export function attachHud(
     const k = hdArt.scale();
     const w = spot ? flagSize : (ghostPicture.naturalWidth / k) * cssPerGame;
     const h = spot ? flagSize : (ghostPicture.naturalHeight / k) * cssPerGame;
-    const left = (from.x + to.x) / 2 - w / 2;
+    const left = cx - w / 2;
     const top = to.y - h;
     Object.assign(ghostPicture.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
     ghost.hidden = false;
-    const size = 40;
-    const width = screen.element.clientWidth;
-    // Keep the tick beside the flag even at the right edge (BUG-046, BUG-089).
-    // The top bar, menu button and bottom-right cancel button must remain usable.
-    // Mobile browsers snap nearby taps to buttons, even outside their painted bounds.
-    const flagGap = 24;
-    const right = spot ? Math.max(left + w, to.x) + flagGap : left + w - size / 2;
-    const otherSide = spot ? Math.min(left, from.x) - size - flagGap : left - size / 2;
-    const tickX = Math.max(4, Math.min(width - size - 4, right + size + 4 <= width ? right : otherSide));
-    const bounds = screen.placementBounds(tickX + size);
-    const tickY = top - size * (spot ? 0.75 : 0.5);
-    placeTick.style.left = `${tickX}px`;
-    placeTick.style.top = `${Math.max(bounds.top + 4, Math.min(bounds.bottom - size - 4, tickY))}px`;
     placeTick.hidden = false;
   };
 
@@ -1055,15 +1013,22 @@ export function attachHud(
       if (nowOnMap && sceneFromMap) { sceneFromMap = false; if (game.barMode !== 0 && !game.choosingChief) touch.closeBars(); }
       wasOnMap = nowOnMap;
       // Choosing a chief: take the map taps, hide everything else.
-      const nowChoosing = candidates().length > 0;
+      const nowChoosing = nowOnMap && game.choosingChief;
       if (nowChoosing !== choosing) {
         choosing = nowChoosing;
+        dismissAgeHint?.();
+        dismissAgeHint = undefined;
+        if (choosing) {
+          miniMap.close();
+          crowned = 0;
+          touch.cancel();
+        }
         touch.setMapTapHandler(choosing ? tapWhileChoosing : null);
         chiefPrompt.words.textContent = ui("chief.prompt");
         candidate = 0;
-        candidateSheet = false;
       }
-      const code = pickCode();
+      if (candidate && !eligible(candidate)) candidate = 0;
+      const code = choosing ? -1 : pickCode();
       if ((code >= 0) !== picking) {
         picking = code >= 0;
         pickTarget = 0;
@@ -1071,27 +1036,16 @@ export function attachHud(
           // The aimed item over the villager: its HD icon (the original's small picture until 2026-10-29).
           marker.src = `${UI}${PANEL_ICONS[code] ?? "club"}.webp`;
           marker.width = marker.height = 28;
-          prompt.words.textContent = ui("hud.aim", { item: itemName(code) });
+          prompt.words.textContent = ui("panel.selectVillager");
+          prompt.icon.alt = itemName(code);
           prompt.icon.src = `${UI}${PANEL_ICONS[code] ?? "club"}.webp`;
         }
-        prompt.panel.hidden = !picking || giving;
-        touch.setMapTapHandler(picking ? (villager) => { pickTarget = villager; } : null);
-      }
-      // A dropped weapon: the aiming is up, its order goes at once, then back to the panel.
-      if (giving && !touch.busy) {
-        if (picking && giveTo > 0) {
-          pickTarget = giveTo;
-          giveTo = 0;
-          if (touch.villagerTile(pickTarget)) confirmPick(); else { pickTarget = 0; touch.cancelAim(); }
-        } else if (!picking) {
-          giveTo = 0;
-          giving = false;
-        }
+        prompt.panel.hidden = !picking;
+        if (!choosing) touch.setMapTapHandler(picking ? (villager) => { pickTarget = villager; } : null);
       }
       const layout = screen.hudLayout();
       const onMap = layout !== null && game.loopMode === 1 && !choosing;
       if (layout) {
-        hud.style.setProperty("--hud-bar-top", `${layout.barTop}px`);
         hud.style.setProperty("--hud-safe-bottom", `${layout.safeBottom}px`);
         hud.style.setProperty("--hud-bottom", "0px");
         app.style.setProperty("--hud-panels-bottom", `${layout.barBottom}px`);
@@ -1109,28 +1063,50 @@ export function attachHud(
       show(menuButton, (layout !== null || paused) && !choosing);
       menuList.hidden = !(paused && inPauseMenu());
       menuShade.hidden = menuList.hidden;
-      menuButton.classList.toggle("open", paused);
+      if (menuButton.classList.contains("open") !== paused) {
+        menuButton.classList.toggle("open", paused);
+        menuButton.setAttribute("aria-expanded", String(paused));
+        setLabel(menuButton, paused ? "a11y.backToGame" : "a11y.gameMenu");
+      }
       show(bar, layout !== null || paused);
       if (layout) drawCounts();
       for (const { entry, item } of menuEntries) entry.disabled = item.enabled ? !item.enabled() : false;
       const w = game.barMode;
       const building = onMap && screen.buildCardsOpen;
+      preview = onMap && !picking && !screen.frozen ? placementTarget() : null;
+      screen.placementSheet = !!preview;
+      show(placement.panel, screen.placementSheet);
+      if (preview) {
+        const src = UI + preview.icon + ".webp";
+        if (!placement.icon.src.endsWith(src)) placement.icon.src = src;
+        const label = ui(preview.label);
+        if (placement.icon.alt !== label) placement.icon.alt = label;
+        const message = preview.flag ? "panel.dragFlag" : "panel.dragBuilding";
+        if (placement.words.dataset.ui !== message) {
+          placement.words.dataset.ui = message;
+          placement.words.textContent = ui(message);
+        }
+      }
       // The command bar a touch script passes through (opening an order, backing out) is not shown.
       const menu = onMap && (screen.buildingMenuOpen || (screen.commandBarOpen && !touch.busy));
       // The plain map (nothing open, at most villagers selected): build, commands, squads.
       const plain = onMap && (w === 0 || w === 1) && !picking && !menu;
-      const group = plain && w === 1 ? groupIds() : [];
+      const roster = menu && screen.commandBarOpen && game.entityFocusFlag;
+      if (!roster) filter = "all";
+      const group = roster ? rosterIds() : plain && w === 1 ? members(runtime, game.selectionGroup) : [];
+      const listed = roster || group.length > 0;
       if (!group.includes(viewing)) viewing = 0;
-      // One villager: picked, or a squad of one (storing or picking a squad leaves f.d[4] off, the
-      // original's panel hidden; BUG-038, user 2026-11-02: the panel stays).
-      soloId = !plain || w !== 1 ? 0
-        : group.length === 1 ? group[0]!
-        : game.selectedId > 0 && !!game.selectionFlags[4] && group.length < 2 ? game.selectedId : 0;
+      if (question && (!plain || !members(runtime, question.row).length ||
+          (question.action === "store" && !touch.canStore))) question = null;
+      const obscured = !!question || touch.boxing;
+      soloId = plain && w === 1 && !listed && game.selectionFlags[4] ? game.selectedId : 0;
       const single = soloId > 0;
       // The panel the original draws for them (all rows, drawn privately): on a new villager and every
       // few seconds -- its own redraws are only the rows that changed.
       if (!menu || w !== 2 || (insideId > 0 && !barCodes().includes(-insideId))) insideId = 0;
-      const chiefSheet = choosing && candidateSheet && candidate > 0;
+      const chiefSheet = choosing && candidate > 0;
+      show(sheetClose, !choosing);
+      show(chiefConfirm, chiefSheet);
       const shownId = viewing || insideId || (chiefSheet ? candidate : 0) || soloId;
       if (shownId && (shownId !== viewedId || performance.now() - viewedAt > VIEW_REFRESH_MS)) {
         viewedId = shownId;
@@ -1140,50 +1116,85 @@ export function attachHud(
       if (!shownId) viewedId = 0;
       const villager = shownId > 0;
       screen.villagerSheet = single;
-      show(villagerBox, villager);
-      show(groupRow, group.length > 1 && !viewing);
-      show(pageDots, building || (group.length > 1 && !viewing));
+      const listVisible = listed && !villager && !obscured;
+      show(villagerBox, villager && !obscured);
+      show(groupRow, listVisible);
+      show(filters, roster && listVisible);
+      if (roster) {
+        for (const { entry, key } of choices) entry.setAttribute("aria-pressed", String(key === filter));
+      }
+      show(pageDots, building || listVisible);
       if (villager) drawVillager(shownId, viewedCells); else shownVillager = "";
-      if (group.length > 1 && !viewing) { drawGroup(group); drawDots(groupRow, group.length, 66); }
-      if (group.length < 2) shownGroup = "";
-      const back = viewing > 0 || insideId > 0;
-      const closeIcon = back ? "back" : "btn-close";
+      if (listVisible) { drawGroup(group, roster); drawDots(groupRow, group.length, 66); }
+      if (!listed && listSource) { listSource = shownGroup = ""; groupRow.replaceChildren(); }
+      const back = !question && (viewing > 0 || insideId > 0);
+      const closeIcon = back ? "back" : "btn-x";
       if (sheetClose.dataset.icon !== closeIcon) { sheetClose.dataset.icon = closeIcon; sheetClose.innerHTML = img(closeIcon); setLabel(sheetClose, back ? "a11y.back" : "a11y.close"); }
       // A villager panel up: no build or command button (user, 2026-10-23, as with the building
       // panel); the squads stay, above the sheet (their "+" needs the selection).
-      const sheetUp = (villager && !insideId) || group.length > 1;
+      const sheetUp = (villager && !insideId) || listed || obscured;
       show(buildButton, plain && !sheetUp);
       show(cmdButton, plain && !sheetUp);
       show(squadBox, plain);
       if (!plain || sheetUp) closeCommands();
-      if (!plain) closePop();
       if (plain) { drawCommands(); drawSquads(); }
-      if (sheetUp) hud.style.setProperty("--hud-bottom", `${SHEET_HEIGHT}px`);
-      // The prompt panel: the function button's ✓ on its top edge.
-      if (picking && !giving) hud.style.setProperty("--hud-bottom", `${SHEET_HEIGHT - 26}px`);
+      if (sheetUp || picking || preview) hud.style.setProperty("--hud-bottom", `${SHEET_HEIGHT}px`);
       chiefPrompt.panel.hidden = !choosing || chiefSheet;
-      show(sheet, building || menu || villager || group.length > 1 || giving);
+      show(boxPrompt.panel, onMap && touch.boxing);
+      show(sheet, !touch.boxing && (building || menu || villager || listed || !!question));
+      show(squadPrompt, !!question);
+      if (question) {
+        const { row, action } = question;
+        const replace = action === "store";
+        const text = ui(replace ? "confirm.replaceSquad" : "confirm.disbandSquad", { n: row - 1 });
+        let transfer = "";
+        if (replace) {
+          const other = row === 2 ? 3 : 2;
+          const from = members(runtime, other);
+          const count = from.filter(id => group.includes(id)).length;
+          if (count) transfer = ui("confirm.transfer", { n: other - 1, count, left: from.length - count });
+        }
+        if (squadPrompt.textContent !== text + transfer) {
+          squadPrompt.innerHTML = img(replace ? "cmd-replace" : "cmd-disband", "icon");
+          const words = document.createElement("span");
+          words.textContent = text;
+          if (transfer) {
+            const note = document.createElement("small");
+            note.textContent = transfer;
+            words.append(note);
+          }
+          squadPrompt.append(words);
+        }
+      }
       show(buildList, building);
       if (building) drawBuildList();
-      if (!menu && !giving) { shownBar = ""; confirming = false; show(panelRow, false); show(confirmRow, false); show(noticeRow, false); show(sheetTick, false); }
+      if (!menu || roster) {
+        if (shownBar) { shownBar = ""; panelRow.replaceChildren(); }
+        confirming = false;
+        show(panelRow, false);
+        show(confirmRow, false);
+        show(noticeRow, false);
+        show(sheetTick, !!question || (roster && insideId > 0));
+      }
       // ✓ / ✕: choosing a chief, aiming at a villager (✓); placing (✕, back).
-      if (!touch.busy && w !== 3) ordering = "";
-      show(fab, !giving && (picking || (onMap && w === 3)));
+      fab.classList.toggle("placing", !!preview);
+      show(fab, picking || (onMap && w === 3));
       fab.classList.toggle("is-tick", picking);
-      setLabel(fab, picking ? "a11y.ok" : "a11y.back");
+      setLabel(fab, picking ? "a11y.ok" : preview ? "a11y.cancel" : "a11y.back");
       fab.disabled = picking && pickTarget === 0;
       if (choosing) {
         show(actions, false);
         return;
       }
-      show(actions, onMap && !building && !menu && !villager && group.length < 2 && !touch.busy);
+      show(actions, onMap && (touch.boxing || (!building && !menu && !villager && !listed && !question && !touch.busy)));
       if (!onMap) return;
-      if (menu) drawBuildingMenu();
+      if (menu && !roster) drawBuildingMenu();
       show(left, w === 2 && !building && !menu);
       show(right, w === 2 && !building && !menu);
+      actions.classList.toggle("boxing", touch.boxing);
       show(cancelBox, touch.boxing);
       // No ✕ for a selection (BUG-038, user 2026-11-02): its panel or queue has its own.
-      show(cancel, !giving && !touch.boxing && ((w !== 0 && w !== 1 && w !== 3) || picking));
+      show(cancel, !touch.boxing && ((w !== 0 && w !== 1 && w !== 3) || picking));
     },
   };
   return hudView;

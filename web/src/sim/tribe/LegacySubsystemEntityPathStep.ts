@@ -1,3 +1,4 @@
+import { yieldAtEntrance } from "./VillagerTraffic";
 import type { LegacySubsystemArrays } from "../../core/LegacySubsystemArrays";
 import {
   checkLegacyCellCompatibility,
@@ -154,6 +155,9 @@ export function stepLegacySubsystemEntityPathStep(input: LegacySubsystemEntityPa
     state[808 + id] = 0;
     return true;
   }
+
+  // Web: let an oncoming villager clear a narrow entrance before reserving a tile.
+  if (yieldAtEntrance(input)) return true;
 
   try {
     const step = state[707 + id] ?? 0;

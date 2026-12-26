@@ -257,4 +257,55 @@ for (const [offset, value] of [[202, 5], [303, 5], [1313, -1]]) {
   assert.equal(childFog.calls.n, 1, "children may not");
 }
 
+// Web-only (BUG-109). Vertical passage, approaching walker exits to the left.
+// Check the proposed route separately from the original reservation code.
+const { yieldAtEntrance } = loadModule("./sim/tribe/VillagerTraffic", srcDir);
+for (const variant of ["clear", "hidden", "reserved", "full", "child", "enemy", "idle"]) {
+  const state = new Int8Array(10000), route = makeRoute(), gridC = makeGrid();
+  const other = variant === "enemy" ? 51 : 4;
+  for (const v of [ID, other]) {
+    state[v] = 8;
+    state[1414 + v] = 20;
+    state[2828 + v] = 69;
+    state[6161 + v] = 1;
+    state[808 + v] = 5;
+  }
+  state[101 + ID] = 20;
+  state[101 + other] = 25;
+  state[707 + other] = 1;
+  gridC[20][8] = ID;
+  gridC[25][8] = other;
+  gridC[21][7] = -1;
+  gridC[21][9] = -2;
+  route[0][ID].fill(8, 0, 5);
+  route[1][ID].set([21, 22, 23, 24, 25]);
+  route[0][other].set([8, 8, 8, 8, 7]);
+  route[1][other].set([24, 23, 22, 21, 20]);
+  const visible = new Int32Array(32).fill(-1);
+  const input = { state, route, gridC, id: ID, team: 0, visibilityBits: [[visible]], mapWidth: 32, mapHeight: 32 };
+  if (variant === "hidden") visible[20] &= ~(1 << 9);
+  if (variant === "reserved") gridC[20][9] = -128;
+  if (variant === "full") state[808 + ID] = 80;
+  if (variant === "child") state[1414 + ID] = 8;
+  if (variant === "idle") state[6161 + other] = 0;
+  const length = state[808 + ID];
+  assert.equal(yieldAtEntrance(input), false);
+  if (variant !== "clear") {
+    assert.equal(state[808 + ID], length, variant);
+    assert.equal(route[1][ID][0], 21, variant);
+    continue;
+  }
+  assert.equal(state[808 + ID], 7);
+  assert.deepEqual([...route[0][ID].slice(0, 7)], [9, 8, 8, 8, 8, 8, 8]);
+  assert.deepEqual([...route[1][ID].slice(0, 7)], [20, 20, 21, 22, 23, 24, 25]);
+  assert.equal(gridC[20][9], 0, "the planner does not reserve the side tile");
+  state[707 + ID] = 1;
+  state[ID] = 9;
+  gridC[20][9] = ID;
+  gridC[20][8] = 0;
+  assert.equal(yieldAtEntrance(input), true, "wait off the main route");
+  state[6161 + other] = 0;
+  assert.equal(yieldAtEntrance(input), false, "release after cancellation");
+}
+
 console.log("private boolean c() (entity path step) OK");

@@ -209,4 +209,73 @@ function makeInput(overrides = {}) {
   assert.equal(input.state[3232 + v], 5);
 }
 
+// Only eligible, completed, friendly stores may replace the original winner.
+{
+  const input = makeInput({ kind: 6 });
+  const { state: e, packedBytes: bytes } = input;
+  bytes[104 + 6] = bytes[130 + 6] = 3;
+  bytes[156 + 6] = -1;
+  for (const b of [1, 2, 3, 4, 31]) {
+    e[8505 + b] = b === 3 ? 0 : 1;
+    e[8749 + b] = b === 1 ? 16 : 6;
+    e[9237 + b] = 6;
+    e[8383 + b] = 3 * b;
+  }
+  const chooseStore = (preferred, candidates) => {
+    assert.equal(preferred, 2);
+    assert.deepEqual([...candidates], [2, 4]);
+    return 4;
+  };
+  assert.equal(stepLegacySubsystemNearestBuilding(input, { chooseStore }), true);
+  assert.equal(e[3131 + 5], 12);
+  stepLegacySubsystemNearestBuilding(input, { chooseStore: () => 31 });
+  assert.equal(e[3131 + 5], 6);
+  e[8505 + 2] = e[8505 + 4] = 0;
+  bytes[104 + 16] = bytes[130 + 16] = 3;
+  assert.equal(stepLegacySubsystemNearestBuilding(input, { chooseStore: assert.fail }), true);
+  assert.equal(e[3131 + 5], 3, "unfinished store fallback preserved");
+}
+
+// With the original store surrounded, require a known path to a real unloading edge.
+{
+  const { chooseDeliveryStore } = loadModule("./sim/tribe/VillagerRoute", srcDir);
+  const { state: e, packedBytes, packedOffsets } = makeInput();
+  const gridC = Array.from({ length: 20 }, () => new Int8Array(20));
+  const explored = new Int32Array(20).fill(-1);
+  const rt = { denseState: e, packedBytes, packedOffsets, gridC, game: { mapWidth: 20, mapHeight: 20 },
+    mainArrays: { aInt: [[explored]] } };
+  const id = 5;
+  e[id] = 8;
+  e[101 + id] = 10;
+  gridC[10][8] = id;
+  e[1414 + id] = 20;
+  e[1010 + id] = 4;
+  e[2828 + id] = 24;
+  e[3636 + id] = 2;
+  packedBytes[24] = 83;
+  packedBytes[4] = 7;
+  packedBytes[13] = 10;
+  packedBytes[104 + 6] = packedBytes[130 + 6] = 3;
+  for (const b of [1, 2]) {
+    e[8383 + b] = b === 1 ? 10 : 1;
+    e[8444 + b] = 9;
+    for (let y = 9; y <= 11; y++) gridC[y].fill(-b, e[8383 + b], e[8383 + b] + 3);
+  }
+  const choose = () => chooseDeliveryStore(rt, id, 1, [1, 2]);
+  assert.equal(choose(), 1, "nearest store open");
+  for (let y = 8; y <= 12; y++) gridC[y].fill(-128, 9, 14);
+  assert.equal(choose(), 2, "reachable second store");
+  explored.fill(~(1 << 6));
+  assert.equal(choose(), 1, "do not plan across unexplored terrain");
+  explored.fill(-1);
+  for (const row of gridC) row[6] = -125;
+  assert.equal(choose(), 1, "no path to the second store");
+  for (const row of gridC) row[6] = 0;
+  e[3636 + id] = 0;
+  assert.equal(choose(), 1, "no cargo");
+  e[3636 + id] = 2;
+  e[2828 + id] = 38;
+  assert.equal(choose(), 1, "builder assignment preserved");
+}
+
 console.log("b.a(int) nearest-building search OK");

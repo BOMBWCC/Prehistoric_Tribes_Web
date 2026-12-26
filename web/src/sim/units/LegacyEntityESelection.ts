@@ -10,6 +10,8 @@ export type LegacyEntityESelectionInput = {
   readonly readStatus: (id: number) => number;
   /** c(int) (#359). */
   readonly readRecordCheck: (record: number) => boolean;
+  /** Touch play can stop here before entering or searching another building. */
+  readonly admission?: (id: number, record: number, available: boolean) => "leave" | "wait" | undefined;
   /** a(int) (#288), the nearest-building pick, given the record's kind. */
   readonly readSecondaryCheck?: (kind: number) => boolean;
   /** g(int) (#384). */
@@ -44,7 +46,9 @@ export function stepLegacyEntityESelection(input: LegacyEntityESelectionInput): 
   }
 
   const record = state[UNIT_RECORD + id] ?? 0;
-  if (input.readRecordCheck(record)) {
+  const available = input.readRecordCheck(record);
+  if (input.admission?.(id, record, available)) return true;
+  if (available) {
     state[UNIT_MODE + id] = input.readStatus(id);
     if ((state[BLD_OWNER + record] ?? 0) !== id ||
         ((state[BLD_KIND + record] ?? 0) === 2 && (state[BLD_WORK + record] ?? 0) === 0)) {

@@ -17,15 +17,27 @@ On a phone, play in portrait mode. Use **Add to Home Screen** to launch the game
 
 | To | Gesture |
 |---|---|
-| Explore | Drag the map with one finger. Pinch to zoom. Tap the horn and choose **Mini map** to see the whole area. |
-| Select a group | Hold the map until the ring fills, then drag a box around the villagers. Tap × to clear the selection. |
-| Save a squad | Select villagers and tap **+**. Tap a squad to select it, then tap it again to find it on the map. Hold its portrait to replace or disband it. |
+| Main menu | Tap the scroll for Campaign, the map with a gear for Custom, or the information stone for an icon guide and game credits. |
+| Start a game | If a save exists, tap the play arrow to continue or the plus sign to start over. One spear means Easy and three mean Hard. |
+| Explore | Drag the map with one finger. Pinch to zoom. Tap the horn and choose **Mini map**, then swipe sideways. The green frame marks your current view. |
+| Select a group | Hold the map until the ring fills, drag a box and lift to select. While dragging, tap × with a second finger or pinch to zoom to keep your previous selection. Tap × on the panel to clear a finished selection. |
+| Build or upgrade | Material icons show the full cost. You can place a site with an empty store. When a trip needs more supplies, check the top-left alert and the sign the worker holds up. |
+| Read dialogue | Story scenes pause the game. Tap anywhere to turn the page. Play continues when a villager speaks on the map. Tap the bubble to dismiss it early. |
+| Check results | A cup means victory and a skull means defeat. Tap the tick for both teams’ scores. Tap a centre icon to show or hide its label. Tap the tick to continue. |
+| Find an event | Tap a notice with an arrow at the top left to visit its location. A building with a tick means construction is complete. |
+| Choose a chief | Play continues when the chief dies. Tap an adult on the map to see their skills or tap another to switch. Confirm with the tick at the top right of the bottom panel. This choice cannot be dismissed. |
+| Browse villagers | Tap the horn and then the three faces. The filters show all villagers, idle villagers, armed villagers or children. Swipe to see faces and weapons. Tap a face for details. |
+| Save a squad | After dragging a selection box, tap **+** in slot 1 or 2 to save. Tap an occupied slot to confirm replacement. Members transfer only when saved. Otherwise tap a squad to select it, tap again to locate it or hold to confirm disbanding. |
+| Assign workers | Select a group or a squad, then tap a resource or a building site. Only enough workers to fill open spots are sent. The others keep their orders. |
+| Rally | Tap the horn and choose Form up or Call to arms. A flag on the horn marks an active order. Tap the crossed flag in the menu to end it. |
 | Give an order | Tap a villager, then tap open ground to walk or a resource to gather it. Double-tap to run. Villagers carrying supplies or throwing stones can only walk. |
 | Call someone out of a building | Open the building or the horn’s **Villagers** list. Tap a portrait to inspect it, then ✓ to call the villager outside. Going back leaves them at work. |
-| Place a building or flag | Drag the preview to the screen edge to scroll the map. Tap ✓ to confirm. For a new building, select a villager and tap the site to start construction. |
-| Hand out a weapon | Drag a weapon from the store onto an adult villager. Release when a ring appears at their feet. |
+| Place a building or flag | Drag the preview or tap a tile. Drag to the edge of the map view to scroll. Tap ✓ or × at the top right of the bottom panel to confirm or cancel. Send villagers to a new site to start building. |
+| Equip a group | Select villagers or a squad, open the store and tap a weapon. Empty-handed adults collect in arrival order and leave if the stock runs out. Throwing stones cost five stone each. Unload only sends carriers. |
+| Hand out a weapon | With no selection, tap a weapon in the store, tap an adult and confirm with ✓ or go back with ×. Workers resume their jobs. Idle villagers return to where they started. |
+| Training and healing | Villagers leave if the gym, range or PIA centre is full. Patients queue in arrival order at a sanctuary with a shaman. |
 
-Open **Menu → Help** during a game for 22 pages in four chapters, in English and Simplified Chinese. Choose a topic at the top or page through the guide.
+Open **Menu → Help** during a game for 25 pages in four chapters, in English and Simplified Chinese. Pages 12 and 13 explain settings and villager icons. Choose a topic at the top or page through the guide.
 
 ## Run it locally
 

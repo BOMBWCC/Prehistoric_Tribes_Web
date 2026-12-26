@@ -1,7 +1,6 @@
 import type { LegacyRuntimeState } from "./core/LegacyRuntimeState";
 import { capitalise, messageKey, missionKey, setLabel, ui } from "./text/UiText";
 import { legacyDialogueSpeaker, legacyStoryTitle } from "./ui/LegacyFrameCommandChanged";
-import { ZH_LANGUAGE } from "./text/LegacyZhText";
 import { languageFolder, loadStoryTexts, storyKey, type StoryStep, type StoryTexts } from "./story/StoryData";
 import { sceneElement, STORY_SCENES, type StoryScene } from "./story/StoryScenes";
 import { ANIMAL_X, ANIMAL_Y, BLD_KIND, BLD_X, BLD_Y, UNIT_HP, UNIT_PORTRAIT, UNIT_X, UNIT_Y } from "./core/DenseLayout";
@@ -25,9 +24,9 @@ import type { WideScreen } from "./WideScreen";
  * - A villager speaking (Q 20, e.g. "the chief will beat me"): the same box, the original's words;
  *   the game does not wait -- its prompt is answered at once; the box goes at a tap or after 6 s.
  * - The end of a game (user, 2026-10-26: the end pictures were redrawn): the outcome (Q 24, /t 57
- *   won, 56 lost) as the cut-out end picture (/pi8 10, 11) on the menus' background with its words
- *   in the box; the score (Q 15 after it: d0 234's six rows, ours and the enemy's from f.a:[[S rows
- *   0 / 1, 19..24); "play again?" (Q 16, /t 58) with the menus' YES / NO.
+ *   won, 56 lost) as the cut-out end picture (/pi8 10, 11) with a badge and a localised screen-reader label;
+ *   the score (Q 15 after it: d0 234's six rows, ours and the enemy's from f.a:[[S rows
+ *   0 / 1, 19..24); "play again?" (Q 16, /t 58) with the tick and cross.
  */
 
 const ART = "hd/story/";
@@ -106,22 +105,27 @@ export function attachStoryHud(
     element.textContent = value;
     return element;
   };
-  const tick = '<img class="story-tick" src="hd/ui/btn-tick.webp" alt="">';
   const background = '<img class="story-picture" src="hd/menu/bg-menu.jpg" alt="">';
 
-  /** The box: face, name, the page, the page dots and ▼. */
-  function box(face: string, name: string, pages: readonly string[], at: number): HTMLElement {
+  function box(face: string, name: string, pages: readonly string[], at: number, reply = false): HTMLElement {
     const element = document.createElement("div");
-    element.className = "story-box";
-    if (face) element.insertAdjacentHTML("beforeend", `<img class="story-face" src="${ART}faces/${face}.webp" alt="">`);
-    else element.classList.add("no-face");
-    if (name) element.append(text("story-name", name));
-    element.append(text("story-text", pages[at] ?? ""));
-    const dots = document.createElement("div");
-    dots.className = "story-dots";
-    dots.innerHTML = pages.length > 1 ? pages.map((_, i) => `<span${i === at ? ' class="on"' : ""}></span>`).join("") : "";
-    element.append(dots);
-    element.insertAdjacentHTML("beforeend", '<img class="story-more" src="hd/ui/btn-next.webp" alt="">');
+    element.className = "story-box story-words";
+    if (face) {
+      element.insertAdjacentHTML("beforeend",
+        `<div class="story-portrait"><img class="story-face" src="${ART}faces/${face}.webp" alt=""></div>`);
+    }
+    const panel = document.createElement("div");
+    panel.className = "story-panel";
+    if (name) panel.append(text("story-name", name));
+    panel.append(text("story-text", pages[at] ?? ""));
+    if (face && pages.length > 1) {
+      const dots = document.createElement("div");
+      dots.className = "story-dots";
+      dots.innerHTML = pages.map((_, i) => `<span${i === at ? ' class="on"' : ""}></span>`).join("");
+      panel.append(dots);
+    }
+    if (!reply) panel.insertAdjacentHTML("beforeend", '<img class="story-more" src="hd/ui/btn-next.webp" alt="">');
+    element.append(panel);
     return element;
   }
 
@@ -284,7 +288,7 @@ export function attachStoryHud(
 
   const next = () => {
     const kind = layer.dataset.kind;
-    if (kind === "outcome" || kind === "score") return advanceEnd(kind, true);
+    if (kind === "outcome" || kind === "score") return;
     if (kind === "again" || kind === "reply" || waiting || !holding() || !acceptTap()) return;
     const step = steps[index];
     if (step && "pages" in step && page < step.pages.length - 1) {
@@ -297,35 +301,109 @@ export function attachStoryHud(
   };
   layer.addEventListener("click", next);
 
-  /** The outcome, the score and "play again?" (see the module's docblock). */
+  function endTick(kind: "outcome" | "score"): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "story-tick";
+    setLabel(button, "a11y.ok");
+    button.innerHTML = '<img src="hd/ui/btn-tick.webp" alt="">';
+    button.addEventListener("click", () => {
+      if (layer.contains(button)) advanceEnd(kind, true);
+    });
+    return button;
+  }
+
+  function scoreBoard(): HTMLElement {
+    const board = document.createElement("div");
+    board.className = "end-score";
+    board.setAttribute("role", "table");
+    setLabel(board, "end.score");
+    const head = document.createElement("div");
+    head.className = "end-row head";
+    head.setAttribute("role", "row");
+    const portrait = (src: string, side: string) => {
+      const cell = document.createElement("div");
+      cell.className = "story-portrait";
+      cell.setAttribute("role", "columnheader");
+      setLabel(cell, side);
+      cell.innerHTML = `<img class="story-face" src="${src}" alt="">`;
+      return cell;
+    };
+    const label = text("end-caption", "");
+    label.setAttribute("role", "columnheader");
+    setLabel(label, "end.score");
+    head.append(portrait("hd/ui/pt-chief.webp", "a11y.ours"), label,
+      portrait(ART + "faces/face-cannibal.webp", "a11y.theirs"));
+    board.append(head);
+
+    const stats = [
+      ["end.population", "cmd-villagers"], ["end.built", "ub-hut", "sk-hammer"],
+      ["end.razed", "score-ruin"], ["end.killed", "spear", "spear"],
+      ["end.resources", "sk-basket"], ["end.total", "score-cup"],
+    ] as const;
+    // The original displays row 24 times ten plus one random digit. Sample only
+    // when building the board. Inspecting a metric must never reroll the scores.
+    const number = (team: number, i: number) => {
+      const count = runtime.mainArrays.aShort[team]![19 + i] ?? 0;
+      const value = i === 5 ? count * 10 + Math.floor(Math.random() * 10) : count;
+      const cell = text("end-value", String(value));
+      cell.setAttribute("role", "cell");
+      return cell;
+    };
+    let selected: HTMLButtonElement | null = null;
+    const select = (button: HTMLButtonElement | null) => {
+      selected?.setAttribute("aria-pressed", "false");
+      selected = button;
+      label.textContent = button?.getAttribute("aria-label") ?? "";
+      selected?.setAttribute("aria-pressed", "true");
+    };
+    stats.forEach(([stat, icon, extra], i) => {
+      const row = document.createElement("div");
+      row.className = "end-row " + stat.replace("end.", "");
+      row.setAttribute("role", "row");
+      const cell = document.createElement("div");
+      cell.setAttribute("role", "rowheader");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "end-metric";
+      button.setAttribute("aria-pressed", "false");
+      setLabel(button, stat);
+      button.innerHTML = [icon, extra].filter(Boolean).map(name => `<img src="hd/ui/${name}.webp" alt="">`).join("");
+      button.addEventListener("click", () => select(button === selected ? null : button));
+      cell.append(button);
+      row.append(number(0, i), cell, number(1, i));
+      board.append(row);
+    });
+    board.addEventListener("click", event => {
+      if (!(event.target as Element).closest("button")) select(null);
+    });
+    return board;
+  }
+
+  /** Only the tick advances a result. The rest of the board is for inspection. */
   function buildEnd(kind: Kind): void {
     layer.innerHTML = background;
-    const box = document.createElement("div");
-    box.className = "story-box";
-    if (kind === "outcome") {
-      const won = game.vInt === WON;
-      layer.insertAdjacentHTML("beforeend", `<img class="end-picture" src="${ART}story-${won ? 10 : 11}.webp" alt="">`);
-      box.append(text("story-text", ui(won ? "end.won" : "end.lost")));
-      box.insertAdjacentHTML("beforeend", tick);
-      layer.append(box);
-      return;
-    }
-    if (kind === "score") {
-      const names = ["end.population", "end.built", "end.razed", "end.killed", "end.resources", "end.total"].map((key) => ui(key));
-      const [ours, theirs] = [0, 1].map((team) => runtime.mainArrays.aShort[team]!);
-      box.classList.add("end-score");
-      const head = `<div class="end-row head"><img src="hd/ui/pt-chief.webp" alt="${ui("a11y.ours")}"><span></span><img src="${ART}faces/face-cannibal.webp" alt="${ui("a11y.theirs")}"></div>`;
-      // The total (row 24) shows as the original draws it, count * 10 + a random last digit
-      // (c.a(Graphics,int)); the page's own random, not the game's.
-      const value = (row: Int16Array, i: number) => (i === 5 ? (row[24] ?? 0) * 10 + Math.floor(Math.random() * 10) : row[19 + i] ?? 0);
-      const rows = names.map((name, i) => `<div class="end-row"><b>${value(ours, i)}</b><span>${name}</span><b>${value(theirs, i)}</b></div>`).join("");
-      box.innerHTML = head + rows + tick;
-      box.append(text("story-title", ui("end.score")));
+    if (kind !== "again") {
+      const box = document.createElement("div");
+      box.className = "end-box";
+      if (kind === "outcome") {
+        const won = game.vInt === WON;
+        const badge = document.createElement("div");
+        badge.className = "end-badge " + (won ? "won" : "lost");
+        badge.setAttribute("role", "img");
+        setLabel(badge, won ? "end.won" : "end.lost");
+        badge.innerHTML = `<img src="hd/ui/${won ? "end-wreath" : "icon-bones"}.webp" alt="">
+          <img src="hd/ui/${won ? "score-cup" : "notice-skull"}.webp" alt="">`;
+        box.append(badge);
+        box.insertAdjacentHTML("beforeend", `<img class="end-picture" src="${ART}story-${won ? 10 : 11}.webp" alt="">`);
+      } else {
+        box.append(scoreBoard());
+      }
+      box.append(endTick(kind));
       layer.append(box);
       return;
     }
     // "play again?": only the two buttons can answer.
-    const art = runtime.language === ZH_LANGUAGE ? "cn" : "en";
     layer.insertAdjacentHTML("beforeend", '<img class="end-logo" src="hd/menu/logo.webp" alt="">');
     const column = document.createElement("div");
     column.className = "end-again";
@@ -334,7 +412,7 @@ export function attachStoryHud(
       const button = document.createElement("button");
       button.type = "button";
       setLabel(button, word === "yes" ? "a11y.yes" : "a11y.no");
-      button.innerHTML = `<img src="hd/menu/words/${art}/${word}.webp" alt="">`;
+      button.innerHTML = `<img src="hd/ui/btn-${word === "yes" ? "tick" : "x"}.webp" alt="">`;
       button.addEventListener("click", (event) => {
         event.stopPropagation();
         if (layer.contains(button)) advanceEnd("again", word === "yes");
@@ -350,7 +428,7 @@ export function attachStoryHud(
     const face = villagerFace(speaker.am);
     // The chief and the shaman by their title (speakers.json), anyone else by their own name.
     const name = speaker.name === 104 || speaker.name === 105 ? texts?.names[speaker.name === 104 ? "chief" : "shaman"] ?? "" : capitalise(runtime.unitNames[speaker.am] ?? "");
-    const element = box(face, name, [ui(messageKey(runtime.shownTextRecord))], 0);
+    const element = box(face, name, [ui(messageKey(runtime.shownTextRecord))], 0, true);
     element.addEventListener("click", () => { replyTicks = 0; layer.hidden = true; });
     layer.innerHTML = "";
     layer.append(element);
@@ -390,7 +468,7 @@ export function attachStoryHud(
       refreshHud();
       return;
     }
-    if (game.loopMode !== 1) replyTicks = 0;
+    if (game.loopMode !== 1 || game.choosingChief) replyTicks = 0;
     if (layer.dataset.kind !== "reply" || replyTicks <= 0) layer.hidden = true;
   }
 

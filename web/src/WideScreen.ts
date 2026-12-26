@@ -10,7 +10,7 @@ import { BLD_HP, BLD_KIND, BLD_OWNER, BLD_X, BLD_Y } from "./core/DenseLayout";
  * 240 x 320 frame scaled to fit. On the map:
  *
  * - the map fills the screen: render/PixiMap.ts draws it with WebGL on a canvas under this one;
- * - at the top, the notch strip in the bar's colour; the resource bar itself is Hud.ts's (round 3,
+ * - at the top, Hud.ts draws the resource bar and its extension under the notch (round 3,
  *   user 2026-10-20), BAR_CSS high;
  * - the rest of the HUD is Hud.ts's too: the original's own HUD (its bars, panels and boxes) is no
  *   longer drawn on the map (2026-10-28, docs/modernization-plan.md §4.0).
@@ -24,13 +24,14 @@ const TILE_W = 22;
 const TILE_H = 16;
 /** The resource bar's height in CSS pixels (Hud.ts draws it; round-3 design, 2026-10-20). */
 const BAR_CSS = 44;
+export const SHEET_HEIGHT = 112; // CSS pixels above the safe area, shared with Hud.ts
+const SHEET_OVERHANG = 26; // the stone buttons and vines extend above the sheet
 /** Slot 2 (record 5) is the bar strip at the bottom: a building's items (the HUD's building menu). */
 const BAR_STRIP_SLOT = 2;
 /** Slot 5: the command bar, a row of villagers (the original's VILLAGERS), a new chief's candidates. */
 const COMMAND_BAR_SLOT = 5;
 /** Slot 6 (record 7): the original's build cards (the build list in Hud.ts). */
 const BUILD_CARD_SLOT = 6;
-const BAR_COLOUR = "#bfb04d";
 
 export type ScreenPoint = { x: number; y: number; on: "screen" | "top" | "map" };
 
@@ -59,6 +60,8 @@ export class WideScreen {
   splash = false;
   /** The HD villager panel is up for one selected villager (Hud.ts sets it). */
   villagerSheet = false;
+  /** Buildings and flags use the bottom panel. Tile spells and traps do not. */
+  placementSheet = false;
   /** The map always uses direct touch or mouse gestures. */
   readonly touchPlay = true;
   private readonly still = document.createElement("canvas");
@@ -351,12 +354,9 @@ export class WideScreen {
       this.drawFrameFilled();
       return;
     }
-    // The map is the WebGL canvas under this one (render/PixiMap.ts): clear, but for the notch strip.
+    // The WebGL map covers the viewport. The resource bar and its safe-area
+    // texture belong to the same DOM layer, so both disappear during a story.
     c.clearRect(0, 0, this.element.width, this.element.height);
-    c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    const { barTop } = this.layout();
-    c.fillStyle = BAR_COLOUR; // the notch strip; the bar under it is Hud.ts's
-    c.fillRect(0, 0, this.width, barTop);
   }
 
   /** The resource bar's height in game pixels. */
@@ -396,13 +396,13 @@ export class WideScreen {
     };
   }
 
-  /** Vertical room for the placement preview and its tick, in canvas CSS pixels.
-   *  Matches .hud-bar (44px) and .hud-fab (72px, right 16px, bottom 4px). */
-  placementBounds(right: number): { top: number; bottom: number } {
+  /** Visible map between the resource bar and the placement controls. */
+  placementBounds(right = 0): { top: number; bottom: number } {
     const layout = this.hudLayout();
-    const top = Math.max(layout?.barBottom ?? 0, (layout?.barTop ?? 0) + 44);
-    const overCancel = right > this.element.clientWidth - 92;
-    return { top, bottom: this.element.clientHeight - this.safe.bottom - (overCancel ? 76 : 0) };
+    const top = Math.max(layout?.barBottom ?? 0, (layout?.barTop ?? 0) + BAR_CSS);
+    const inset = this.placementSheet ? SHEET_HEIGHT + SHEET_OVERHANG
+      : right > this.element.clientWidth - 92 ? 76 : 0; // standalone cancel button
+    return { top, bottom: this.element.clientHeight - this.safe.bottom - inset };
   }
 
   /**

@@ -37,7 +37,7 @@
     {"speaker":"mumbo","pages":["Hi there, they say that i could talk the hind legs off a mammoth, so","i've been chosen to teach you how to get things done around","here.","At the top of the screen you can see the current population of","our tribe, the amount of living space and the amount of recources","we have stored."]}
   ],
   "tut-chiefs-hut": [
-    {"speaker":"mumbo","pages":["The building in front of me is the hub of our village, the chief's hut.","this is where our cultured, sensitive...","well this is where our chief lives anyway.","first-rate chap, by the way, if a little unhinged.","sometimes the elders gather here to sleep- errr, i mean discuss","vital issues!","First of all let's build a store for the things we gather.","tap the build button in the bottom right corner to open the","building list.","find the store, its cost is shown under its picture.","tap it and a see-through store will appear on the map.","hold the store and drag it onto a free space.","green underneath means it fits, red means it can't go there.","once you have found a suitable space, tap the tick at its top right to","place the building."]}
+    {"speaker":"mumbo","pages":["The building in front of me is the hub of our village, the chief's hut.","this is where our cultured, sensitive...","well this is where our chief lives anyway.","first-rate chap, by the way, if a little unhinged.","sometimes the elders gather here to sleep- errr, i mean discuss","vital issues!","First of all let's build a store for the things we gather.","Tap the build button in the bottom right corner.","Tap the store to see its outline. The numbers by its icon show the materials needed.","Drag the outline or tap a spot. Green means it fits. Red means try somewhere else.","Tap the tick on the bottom panel, then send a villager to build the store."]}
   ],
   "tut-building-site": [
     {"speaker":"mumbo","pages":["Good! now we must send a villager to the building site.","tap any villager to select them.","Once selected, an information panel will appear at the bottom","of the screen, see?","take a look around, i'll wait here...","don't worry, i'm not in any hurry...","i mean, it's not as if i have my own things to be getting on with..."]}
@@ -58,13 +58,13 @@
     {"speaker":"mumbo","pages":["Huts are needed for resting and... errrr...","privacy, if you take my meaning. you don't? oh...","well, when a caveman and a cavewoman love each other very much","they may decide to make a little caveperson...","that's why you need huts.","try and make sure everyone in the village has somewhere to","sleep or they get cranky."]}
   ],
   "tut-orders": [
-    {"speaker":"mumbo","pages":["Now let's try ordering some people about.","after all, what's the point in having all this power if you can't","abuse it?","press and hold on the map, then drag your finger to stretch a","frame over some villagers.","let go to select them as a group.","with a group selected, tap the '+' on the right to save them as a","squad.","tap the squad at any time to select them again, and the view","jumps to them.","press and hold it to replace or disband the squad."]}
+    {"speaker":"mumbo","pages":["Now let's try ordering some people about.","after all, what's the point in having all this power if you can't","abuse it?","Hold the map until the ring fills. Drag a box around some villagers and let go.","Tap a plus sign on the right to save a squad. Each villager can be in one squad.","Tap the squad to select it. Tap again to find them on the map.","To replace a squad, draw a new box, tap the squad and confirm with the tick.","To disband a squad, hold its icon and tap the tick."]}
   ],
   "tut-find-people": [
-    {"speaker":"mumbo","pages":["Let me show you another useful thing, that will help you to","find your villagers quickly.","tap the command button in the bottom right and choose","'villagers', a row of your villagers will appear at the bottom.","tap a face to see full information about that villager, then tap the","tick to select them."]}
+    {"speaker":"mumbo","pages":["Let me show you another useful thing, that will help you to","find your villagers quickly.","Tap the horn in the bottom right, then the three faces to see your villagers.","Swipe along the row and tap a face to see that villager’s details."]}
   ],
   "kitchen-built": [
-    {"speaker":"mumbo","pages":["Ah good, the kitchen is finished...","notice the exclamation mark on it?","that means we need to find someone to cook for us.","select a villager, then tap the kitchen to send them to cook."]}
+    {"speaker":"mumbo","pages":["Ah, the kitchen is ready! Pity the pots can’t cook for us…","Select a villager, then tap the kitchen to send them to cook."]}
   ],
   "tut-mumbo-leaves": [
     {"speaker":"mumbo","pages":["Good job! i'm going to grab some food, i'll be back a bit later.","in the meantime you can practice what you've learnt, there's still","much to do!"]}
@@ -80,10 +80,10 @@
     {"speaker":"chief","pages":["Oh my... i guess they're not friendly after all...","we'd probably better stop them..."]}
   ],
   "tut-call-to-arms": [
-    {"speaker":"mumbo","pages":["Me again!","now seems like the perfect opportunity to teach you the 'call to","arms' command!","this command will order all of your villagers to grab","whatever weapons are available and assemble at a location.","tap the command button (the horn) in the bottom right and","choose 'call to arms!","'. a flag appears in the middle of the screen: drag the map to put it","where they should gather, then tap the tick."]}
+    {"speaker":"mumbo","pages":["Me again!","Time for a call to arms! Everyone will grab a weapon if they can and gather round.","Tap the horn in the bottom right and choose “Call to arms”.","Drag the flag to the meeting place, then tap the tick on the bottom panel."]}
   ],
   "tut-send-back": [
-    {"speaker":"mumbo","pages":["Scary aren't they? i wouldn't want to mess with them...","to send them back to work, tap the command button again and","choose 'back to work'!"]}
+    {"speaker":"mumbo","pages":["Scary, aren’t they? I wouldn’t want to mess with them…","To send them back to work, tap the horn again and choose the flag with a cross."]}
   ],
   "close-call": [
     {"speaker":"mumbo","pages":["Well that was a close call, we could have been toast then!"]},
@@ -110,7 +110,7 @@
     {"speaker":"mumbo","pages":["To upgrade the hut, tap it and choose 'upgrade' in the building panel at","the bottom.","you'll need to get a builder in to actually finish the task.","Repairing works in a similar way to upgrading.","if a building is damaged the repair button will appear in its panel","when you tap it."]}
   ],
   "armoury-built": [
-    {"speaker":"mumbo","pages":["Ah the armoury is ready, it's time to lock and load!","first of all we need to find someone to man it.","select someone and then tap the armoury.","now, with nobody selected, tap the armoury again: the","panel at the bottom shows which weapons you can make here.","each weapon's cost is shown under it.","swipe left or right to change how many to make, and the","armourer will spring into action!"]}
+    {"speaker":"mumbo","pages":["Ah the armoury is ready, it's time to lock and load!","first of all we need to find someone to man it.","select someone and then tap the armoury.","With nobody selected, tap the armoury again to see which weapons you can make.","Tap a weapon to add one, or the minus sign to remove one. The number shows how many are waiting."]}
   ],
   "tut-weapon-store": [
     {"speaker":"mumbo","pages":["When the armourer finishes making a weapon he will bring it","to the store for your villagers to collect.","let's arm a villager.","with nobody selected, tap the store to see what's been made and","how many.","tap a weapon, then tap the tribe member you want to arm on the map","and tap the tick.","there we go. careful! you'll have someone's eye out with that!","to arm more villagers, choose a weapon from the store again."]}
@@ -123,7 +123,7 @@
     {"speaker":"chief","pages":["Good, good, they look like they could give those zombies a good","pummeling!","now let's go and see what sort of decrepit hovels those","man-eating psychopaths call home...","who knows, maybe we'll be able to reason with them?"]}
   ],
   "do-better": [
-    {"speaker":"mumbo","pages":["Not bad but we can do better!","let's have a think about how we can improve it.","don't worry though, real warriors are tempered in the fray!","It's time to go and take on the world!","tap the command button and choose 'form up!","', drag the map to put the flag where they should gather, then","tap the tick.","this will gather all of your available warriors at that spot.","to send them away again, choose 'dismiss' from the command","button."]}
+    {"speaker":"mumbo","pages":["Not bad but we can do better!","let's have a think about how we can improve it.","don't worry though, real warriors are tempered in the fray!","It's time to go and take on the world!","Tap the horn and choose “Form up”. Drag the flag into position and tap the tick.","All available warriors will gather there.","To dismiss them, tap the horn again and choose the flag with a cross."]}
   ],
   "peace-talk": [
     {"scene":"peace-talk"},
@@ -328,7 +328,7 @@
   ],
   "shaman-intro": [
     {"scene":"newcomer-shaman"},
-    {"speaker":"shaman","pages":["Alright?","i'm the shaman, i'm the gods' voice around here which means i get","to do pretty much whatever i like, yeah?","this is my sanctuary, where i heal the sick and wounded but i can","also use my voodoo outside.","I can only do two spells at the moment but as the gods get to","know me they will show me more.","'healing' heals people and 'defence' means they get hurt less in","combat.","If you want to heal someone, just send him here.","you can also tap the sanctuary, choose the spell in its panel and","then tap the villager.","you can also queue people and i will  deal with them in turn, just","don't rush me, yeah?","the same goes for 'defence', communing with the gods has","never been so easy!"]}
+    {"speaker":"shaman","pages":["Alright?","i'm the shaman, i'm the gods' voice around here which means i get","to do pretty much whatever i like, yeah?","this is my sanctuary, where i heal the sick and wounded but i can","also use my voodoo outside.","I can only do two spells at the moment but as the gods get to","know me they will show me more.","'healing' heals people and 'defence' means they get hurt less in","combat.","Send the wounded here. I’ll treat them in the order they arrive. Don’t rush me, yeah?","Or I can go to them. Tap the sanctuary, choose “Healing”, tap a wounded villager and tap the tick.","“Defence” works the same way. Talking to the gods has never been so easy!"]}
   ],
   "pia-intro": [
     {"scene":"newcomer-pia"},

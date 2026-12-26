@@ -143,10 +143,7 @@ const CASES = {
     const old = await t.eval(() => T.ui().chief);
     await t.eval((old) => S.set(old, { AGE: 99 }), old);
     await t.until(() => { __keep(); return T.ui().choosingChief; }, { max: 8000, chunk: 100, what: "choosing a new chief" });
-    for (let i = 0; i < 40 && !(await t.visible(".hud-prompt")); i += 1) {
-      if (await t.visible(".story-hud")) await t.page.evaluate(() => document.querySelector(".story-hud").click());
-      await t.step(20);
-    }
+    t.expect.ok(await t.visible(".hud-chief-prompt"), "pick directly without a dialogue");
     await t.until((id) => !T.villager(id).inside, { arg: s.id, max: 2500, chunk: 1, what: "candidate on the map" });
     const point = await t.eval((id) => {
       const sc = __prehistoricScreen, e = __prehistoricRuntime.denseState;
@@ -158,7 +155,7 @@ const CASES = {
     }, s.id);
     await t.page.touchscreen.tap(point.x, point.y);
     await t.step(1);
-    await t.tap(".hud-chief-mark", 20);
+    await t.tap(".hud-chief-confirm", 20);
     t.expect.equal(await t.eval(() => T.ui().chief), s.id, "chosen as the chief");
   },
   train: (t, s) => t.eval((id) => {

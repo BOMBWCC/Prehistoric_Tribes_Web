@@ -1,4 +1,4 @@
-import { UNIT_MODE, UNIT_ORDER, UNIT_RECORD, UNIT_SAVED_TYPE, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE, UNIT_WORK_PROGRESS, UNIT_Y } from "../../core/DenseLayout";
+import { UNIT_AGE, UNIT_CARRY_AMOUNT, UNIT_MODE, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_ORDER, UNIT_RECORD, UNIT_SAVED_TYPE, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_TYPE, UNIT_WORK_PROGRESS, UNIT_Y } from "../../core/DenseLayout";
 export type LegacyEntityFollowupInput = {
   readonly state: Int8Array;
   readonly entityId: number;
@@ -94,6 +94,7 @@ export function stepLegacyEntityFollowup(input: LegacyEntityFollowupInput): void
     const gate2 = (record >= 0 && Math.trunc(input.z.value / 10) <= input.bValue) ||
       type === 85 || type === 80;
 
+    const targetX = state[UNIT_TARGET_X + id], targetY = state[UNIT_TARGET_Y + id];
     if (gate2 && (input.onEntityProbe?.() ?? false)) {
       const unitType = state[UNIT_TYPE + id] ?? 0;
       if (unitType !== 69 || (state[UNIT_ORDER + id] ?? 0) < 2) {
@@ -103,7 +104,18 @@ export function stepLegacyEntityFollowup(input: LegacyEntityFollowupInput): void
         } else {
           if (unitType === 58 || unitType === 57) input.onWorkerDispatch(id);
           input.z.value = input.onOccupancy(state[id] ?? 0, state[UNIT_Y + id] ?? 0, 0);
-          input.onP();
+          // Web: skip only a completed harvest that already reset to the
+          // resting pose. A probe may leave the work animation active; p()
+          // must then reset it (BUG-111). Keep the pending route check below.
+          const continuing = mode === 21 && state[UNIT_MODE + id] === 9 && state[3030 + id] === 0 &&
+            id >= 1 && id <= 50 && state[UNIT_AGE + id] >= 12 &&
+            (type === 11 || type === 14) && unitType === type && state[UNIT_ORDER + id] === 0 &&
+            state[UNIT_CARRY_AMOUNT + id] > 0 && !state[UNIT_OFFSET_X + id] && !state[UNIT_OFFSET_Y + id] &&
+            input.bValue === 1 && Math.trunc(input.z.value / 10) <= 1 &&
+            Math.max(Math.abs(state[id] - targetX), Math.abs(state[UNIT_Y + id] - targetY)) === 1 &&
+            targetX === state[UNIT_TARGET_X + id] && targetY === state[UNIT_TARGET_Y + id] &&
+            input.readCell(targetY, targetX) === (type === 11 ? -124 : -125);
+          if (!continuing) input.onP();
           if ((state[808 + id] ?? 0) > 0) return;
           input.raw.d = true;
         }

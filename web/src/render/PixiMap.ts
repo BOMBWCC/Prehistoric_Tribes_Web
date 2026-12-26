@@ -8,7 +8,7 @@ import { drawLegacyMapMarkerPieces, prepareLegacyMapMarkerDispatch, type LegacyM
 import { pickedBuilding, sceneIn, walkingBody, type Op, type Person, type Window } from "./MapScene";
 import { stepZSubrecordDraw } from "./RenderRuntime";
 import { drawMapMargin, loadMarginPictures, MARGIN_TILES } from "./MapMargin";
-import { BLD_KIND, BLD_X, BLD_Y, RES_KIND, UNIT_HP, UNIT_RECORD, UNIT_SLOT, UNIT_SPEED } from "../core/DenseLayout";
+import { BLD_KIND, BLD_LEVEL, BLD_X, BLD_Y, RES_KIND, RES_LOOK, UNIT_HP, UNIT_RECORD, UNIT_SLOT, UNIT_SPEED } from "../core/DenseLayout";
 import { T_BUILDING } from "../core/DataTables";
 
 const TILE_W = 22;
@@ -18,9 +18,9 @@ const CHUNK = 16;
 /** gridB values below this are ground composites (f.o(): the rest are map objects). */
 const GROUND_LIMIT = 175;
 
-type Chunk = { sprite: Sprite; column: number; row: number; key: string };
+type Chunk = { sprite: Sprite; column: number; row: number; tiles: Int32Array | null };
 /** A map marker's picture on the objects layer. */
-type Placed = { sprite: Sprite; path: string };
+type Placed = { sprite: Sprite; path: string; x: number; y: number };
 type Point = { x: number; y: number };
 /** A person or animal: its sprite and where it stood at the last two steps. */
 /** On screen only, walking between two far places (BUG-069): the game has them at `to` already. */
@@ -34,7 +34,7 @@ type Picture = { texture: Texture; x: number; y: number; width: number; height: 
 const PICTURE_SIZE = 96;
 const PICTURE_X = 40;
 const PICTURE_Y = 60;
-/** Pictures kept; beyond it the ones not shown this step are dropped. */
+/** Maximum cached animation pictures. Evict the coldest eighth in batches. */
 const PICTURE_CACHE = 800;
 /** One game step (FixedLoop's tickMs): the screen moves the movers over this long. */
 const STEP_MS = 120;
@@ -108,6 +108,8 @@ export class PixiMap {
   private readonly box = new Container();
   private fog: { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D; sprite: Sprite; classes: Uint8Array } | null = null;
   private chunks: Chunk[] = [];
+  private pendingObjects = false;
+  private objectOffset = 0;
   private placed = new Map<string, Placed>();
   private movers = new Map<string, Mover>();
   /** When the last game step's places were taken (performance.now()). */
@@ -153,11 +155,13 @@ export class PixiMap {
     const style = this.app.canvas.style;
     style.left = `${this.under!.offsetLeft}px`;
     style.top = `${this.under!.offsetTop}px`;
+    let changed = this.pendingObjects || this.objectOffset !== rt.game.aQ;
     for (const chunk of this.chunks) {
-      const key = this.chunkKey(chunk);
-      if (key !== chunk.key) { chunk.key = key; this.draw(chunk); }
+      if (!this.groundChanged(chunk)) continue;
+      this.draw(chunk);
+      changed = true;
     }
-    this.placeObjects();
+    if (changed) this.placeObjects();
     this.step += 1;
     const view = this.screen.viewTransform();
     this.pictureScale = Math.min(hdArt.scale(), Math.max(1, Math.ceil(view.cssPerGame * (window.devicePixelRatio || 1))));
@@ -171,6 +175,7 @@ export class PixiMap {
   refreshSelection(): void {
     if (!this.ready || !this.screen.onMap || this.map !== this.runtime.activeMap) return;
     this.drawScene(false);
+    this.drawBox();
   }
 
   private drawScene(advance: boolean): void {
@@ -251,7 +256,7 @@ export class PixiMap {
         // The chunk's image has the original's 11 / 8 margin (composites land at +11, +8).
         sprite.position.set(column * TILE_W - 11, row * TILE_H - 8);
         this.ground.addChild(sprite);
-        this.chunks.push({ sprite, column, row, key: "" });
+        this.chunks.push({ sprite, column, row, tiles: null });
       }
     }
     this.drawMargin();
@@ -284,19 +289,35 @@ export class PixiMap {
     });
   }
 
-  /** What the chunk's ground is drawn from: each tile's ground value, marker and the marker's look. */
-  private chunkKey(chunk: Chunk): string {
-    const { gridB, game } = this.runtime;
-    let key = "";
-    for (let row = chunk.row; row < Math.min(chunk.row + CHUNK, game.mapHeight); row += 1) {
-      for (let column = chunk.column; column < Math.min(chunk.column + CHUNK, game.mapWidth); column += 1) {
-        const marker = this.marker(column, row);
-        if (marker === 0) { key += `${(gridB[row]?.[column] ?? 0) & 0xff},`; continue; }
-        const r = this.dispatch(marker, column, row);
-        key += `${(gridB[row]?.[column] ?? 0) & 0xff}:${marker}:${r.local4}:${r.local7}:${r.resource},`;
+  /** Exact snapshot of the four bytes that select a tile's ground and picture.
+   * Positive markers are the tile itself. A negative marker identifies a building
+   * or resource whose appearance can change without a grid write. Moving units
+   * and flags are drawn separately and must not invalidate the ground. */
+  private groundChanged(chunk: Chunk): boolean {
+    const { gridB, game, denseState: e } = this.runtime;
+    let changed = !chunk.tiles;
+    const tiles = chunk.tiles ??= new Int32Array(CHUNK * CHUNK);
+    const endX = Math.min(chunk.column + CHUNK, game.mapWidth);
+    const endY = Math.min(chunk.row + CHUNK, game.mapHeight);
+    let i = 0;
+    for (let y = chunk.row; y < endY; y++) {
+      for (let x = chunk.column; x < endX; x++, i++) {
+        const marker = this.marker(x, y);
+        let value = gridB[y][x] & 255;
+        if (marker < 0) {
+          const building = marker >= -60;
+          const index = building ? -marker : -marker - 61;
+          const kind = e[(building ? BLD_KIND : RES_KIND) + index];
+          const look = e[(building ? BLD_LEVEL : RES_LOOK) + index];
+          value |= (-marker << 8) | ((kind & 255) << 16) | (look << 24);
+        }
+        if (tiles[i] !== value) {
+          tiles[i] = value;
+          changed = true;
+        }
       }
     }
-    return key;
+    return changed;
   }
 
   /** The chunk's ground, as f.o() draws it, into a new texture: the ground composites, and under
@@ -354,6 +375,8 @@ export class PixiMap {
    *  gone ones updated. A picture's place is in the catalog (HdArt.markerPicture). */
   private placeObjects(): void {
     const rt = this.runtime;
+    this.pendingObjects = false;
+    this.objectOffset = rt.game.aQ;
     const seen = new Set<string>();
     for (let row = 0; row < rt.game.mapHeight; row += 1) {
       for (let column = 0; column < rt.game.mapWidth; column += 1) {
@@ -363,15 +386,20 @@ export class PixiMap {
         if (seen.has(id)) continue;
         const r = this.dispatch(marker, column, row);
         const picture = this.picture(marker, r);
-        const bounds = picture?.bounds;
+        if (!picture) continue;
+        const bounds = picture.bounds;
         let placed = this.placed.get(id);
         // Its next picture still loading (a bush picked from changes its look): the one it has
         // stays until then, rather than nothing (BUG-050).
-        if (picture && !picture.image && placed) { seen.add(id); continue; }
-        if (!picture?.image || !bounds) continue; // none, still loading, or not in the catalog
+        if (!picture.image) {
+          this.pendingObjects = true;
+          if (placed) seen.add(id);
+          continue;
+        }
+        if (!bounds) continue;
         seen.add(id);
         if (!placed) {
-          placed = { sprite: new Sprite(), path: "" };
+          placed = { sprite: new Sprite(), path: "", x: 0, y: 0 };
           this.objects.addChild(placed.sprite);
           this.placed.set(id, placed);
         }
@@ -382,6 +410,8 @@ export class PixiMap {
         // drawSprite's +11 / +8 is in the bounds already (the tile's corner).
         const x = r.local10 + bounds.x - 11;
         const y = r.local11 + bounds.y - 8;
+        placed.x = x;
+        placed.y = y;
         placed.sprite.position.set(x, y);
         placed.sprite.width = bounds.width;
         placed.sprite.height = bounds.height;
@@ -421,7 +451,7 @@ export class PixiMap {
     return ring ? [...person.body.slice(0, ring.at), ring.op, ...person.body.slice(ring.at)] : person.body;
   }
 
-  /** The huts swaying now, by building id: each sprite and its place at rest (placeObjects' each step). */
+  /** The huts swaying now, by building id: each sprite and its place at rest. */
   private swaying = new Map<number, { sprite: Sprite; x: number; y: number }>();
 
   private setSwaying(ids: number[]): void {
@@ -434,8 +464,9 @@ export class PixiMap {
       this.swaying.delete(id);
     }
     for (const id of ids) {
-      const sprite = this.placed.get(`b${id}`)?.sprite;
-      if (sprite) this.swaying.set(id, { sprite, x: sprite.x, y: sprite.y });
+      // The animated sprite may already be tilted. Always pivot on the fixed base.
+      const placed = this.placed.get(`b${id}`);
+      if (placed) this.swaying.set(id, placed);
     }
   }
 
@@ -718,10 +749,14 @@ export class PixiMap {
     if (hdArt.incomplete) return picture;
     this.pictures.set(key, picture);
     if (this.pictures.size > PICTURE_CACHE) {
-      for (const [k, p] of this.pictures) {
-        if (p && p.used >= this.step) continue;
+      // Clearing every previous frame here caused the same combat animations
+      // to be rasterised again in bursts. Keep recent poses and all live sprites.
+      const oldest = [...this.pictures].sort((a, b) => (a[1]?.used ?? -1) - (b[1]?.used ?? -1));
+      for (const [k, p] of oldest) {
+        if (p && p.used >= this.step) break;
         p?.texture.destroy(true);
         this.pictures.delete(k);
+        if (this.pictures.size <= PICTURE_CACHE * 7 / 8) break;
       }
     }
     return picture;
@@ -798,13 +833,16 @@ export class PixiMap {
   /** The long press and the current finger position are both world tiles. */
   private drawBox(): void {
     const g = this.runtime.game;
+    const start = this.runtime.touchMap?.boxStart;
     const end = this.runtime.touchMap?.boxEnd;
-    this.box.visible = !!end && g.boxSelecting && g.loopMode === 1;
+    this.box.visible = !!end && (!!start || g.boxSelecting) && g.loopMode === 1;
     if (!end || !this.box.visible) return;
-    const x = Math.min(g.boxAnchorColumn, end.x) * TILE_W;
-    const y = Math.min(g.boxAnchorRow, end.y) * TILE_H;
-    const width = (Math.abs(end.x - g.boxAnchorColumn) + 1) * TILE_W;
-    const height = (Math.abs(end.y - g.boxAnchorRow) + 1) * TILE_H;
+    const column = start?.x ?? g.boxAnchorColumn;
+    const row = start?.y ?? g.boxAnchorRow;
+    const x = Math.min(column, end.x) * TILE_W;
+    const y = Math.min(row, end.y) * TILE_H;
+    const width = (Math.abs(end.x - column) + 1) * TILE_W;
+    const height = (Math.abs(end.y - row) + 1) * TILE_H;
     // drawRect(x, y, w, h) outlines w + 1 by h + 1 pixels; the dark one a pixel down-right.
     const lines = this.box.children as Sprite[];
     for (let i = 0; i < 2; i += 1) {

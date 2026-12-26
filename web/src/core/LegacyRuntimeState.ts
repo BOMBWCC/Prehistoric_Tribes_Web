@@ -1524,6 +1524,7 @@ export class LegacyRuntimeState {
    */
   entityCostInput(v: number) {
     return {
+      finishEmptyPickup: !!this.touchMap && this.game.bTeam === 0,
       state: this.denseState,
       packedBytes: this.packedBytes,
       packedOffsets: this.packedOffsets,
@@ -1533,7 +1534,7 @@ export class LegacyRuntimeState {
       pool: this.mainArrays.aShort,
       dShort: this.subsystemArrays.dShort,
       scratch: { V: 0, W: 0 },
-      onNotify: () => this.runByteActionQueue(9, 0, 0, 0),
+      onNotify: (slot: number) => this.runByteActionQueue(9, 0, 0, this.touchMap ? slot : 0),
       R: (() => { const g = this.game; return { get value() { return g.subsystemR; }, set value(v: number) { g.subsystemR = v; } }; })(),
     };
   }

@@ -7,7 +7,7 @@
 //   npm run scenarios -- --jobs 1     tests run side by side (default 2: the user's machine stays usable)
 //   npm run scenarios -- --bless      accept the current results as the new baselines (tests/baseline/)
 //
-// A test file in tests/scenarios/ exports an array of { name, boot?: "debug" | "real", query?, dpr?, init?, run(t) }
+// A test file in tests/scenarios/ exports an array of { name, boot?: "debug" | "real", query?, viewport?, dpr?, init?, run(t) }
 // (query: added to the page's address; dpr: the device pixel ratio, default 1).
 import fs from "node:fs";
 import path from "node:path";
@@ -41,7 +41,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 
 /** The helpers a test's run(t) gets. */
 async function makeContext(test) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: test.dpr ?? 1, isMobile: true, hasTouch: true });
+  const context = await browser.newContext({ viewport: test.viewport ?? { width: 390, height: 844 }, deviceScaleFactor: test.dpr ?? 1, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.stack ?? e.message));

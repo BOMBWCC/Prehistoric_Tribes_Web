@@ -90,4 +90,36 @@ function makeInput(overrides = {}) {
   assert.equal(input.arrays.bField232, 0);
 }
 
+// Same priority and same whole-tile distance. Visit 51 before 52.
+function pickEnemy(firstY, secondY, hp = 40, age = 20) {
+  const input = makeInput({ layer: 1, refX: 7, refY: 23 });
+  const { arrays, dense: e, packedBytes: bytes, packedOffsets: offsets, saveOffsets: rows } = input;
+  arrays.c[1][3][2] = 0;
+  arrays.aRows[1][0] = 1;
+  arrays.aRows[1][1] = -1;
+  for (const table of [115, 117, 118, 119]) offsets[table] = 1000 + table * 10;
+  bytes[offsets[115] + 1] = 51;
+  bytes[offsets[117] + 1] = 19;
+  bytes[offsets[119] + 1] = 4;
+  rows[1] = 101;
+  rows[19] = 1919;
+  rows[49] = 4949;
+  input.gridC[23][7] = 5;
+  e[4949 + 5] = 5;
+  for (const id of [51, 52]) {
+    e[id] = 10;
+    e[101 + id] = id === 51 ? firstY : secondY;
+    e[1919 + id] = id === 51 ? 40 : hp;
+    e[1414 + id] = id === 51 ? 20 : age;
+    bytes[(12 + 3) * 25 + 12 + e[101 + id] - 23] = 32;
+  }
+  stepLegacySubsystemNearbyMarkerLookup(input);
+  return arrays.bField17;
+}
+assert.equal(pickEnemy(24, 23), 52, "closer even when scanned last");
+assert.equal(pickEnemy(23, 24), 51, "closer when scanned first");
+assert.equal(pickEnemy(24, 22), 51, "stable on an exact tie");
+assert.equal(pickEnemy(24, 23, 0), 51, "ignore defeated unit");
+assert.equal(pickEnemy(24, 23, 40, 6), 51, "preserve priority over distance");
+
 console.log("b.a(byte,byte,byte,byte) nearby-marker bucket walk OK");

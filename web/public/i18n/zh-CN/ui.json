@@ -15,33 +15,61 @@
     "map": "小地图"
   },
   "chief": {
+    "dead": "族长 {name} 去世了",
     "prompt": "点选一位成年村民当族长",
     "adultsOnly": "只能选成年村民当族长",
     "chosen": "{name} 当上了族长"
   },
+  "roster": {
+    "all": "全部村民",
+    "idle": "空闲村民",
+    "armed": "持有武器的村民",
+    "children": "儿童"
+  },
   "confirm": {
+    "replaceSquad": "用选中的村民替换第 {n} 队？",
+    "disbandSquad": "解散第 {n} 队？",
     "demolish": "是否确认拆除？",
     "load": "当前游戏数据将丢失！继续吗？",
     "save": "之前的存档数据将丢失！继续吗？",
     "quit": "所有未保存的数据都将丢失！仍要退出吗？",
-    "newCampaign": "所有战役存档都将丢失！继续吗？"
+    "newCampaign": "所有战役存档都将丢失！继续吗？",
+    "transfer": "从第 {n} 队转入 {count} 人，原队剩 {left} 人。"
+  },
+  "hints": {
+    "fighters": "选中未编队的战士",
+    "autoEquip": "按技能和库存分配武器",
+    "assigned": "已接到任务",
+    "shortage": "还缺{resource} × {count}",
+    "health": "生命值",
+    "food": "饱食度",
+    "energy": "精力",
+    "queue": "待制作 × {count}"
   },
   "hud": {
     "aim": "{item}：点一位村民",
-    "squad": "小队{n}"
+    "squad": "第 {n} 队，{count} 人"
   },
   "settings": {
     "music": "音乐",
     "hints": "提示",
     "overhead": "头顶信息",
-    "overheadAll": "全部村民 ›",
-    "overheadSelected": "选中的 ›",
-    "overheadHurt": "受伤时 ›",
+    "overheadAll": "全部村民",
+    "overheadSelected": "选中的",
+    "overheadHurt": "受伤时",
     "zoom": "视野大小",
     "zoomTiles": "约 {columns} × {rows} 格"
   },
   "start": {
-    "map": "地图 {n}"
+    "rotate": "请把手机竖过来玩",
+    "campaign": "战役",
+    "custom": "自定义",
+    "about": "关于",
+    "continue": "继续",
+    "newgame": "新游戏",
+    "easy": "简单",
+    "hard": "困难",
+    "map": "地图 {n}，{name}"
   },
   "buildings": {
     "armoury": "军械库",
@@ -104,6 +132,9 @@
     "saveFailed": "内存不足，无法保存游戏。"
   },
   "panel": {
+    "dragBuilding": "拖动建筑，点勾放置",
+    "dragFlag": "拖动旗帜，点勾确认",
+    "boxSelect": "拖动框选村民",
     "placeBuilding": "放置建筑。",
     "selectVillager": "选择一名村民。",
     "selectPlace": "选择一个地点。",
@@ -159,6 +190,7 @@
     "total": "总得分"
   },
   "a11y": {
+    "game": "史前部落",
     "people": "人口",
     "food": "食物",
     "wood": "木材",
@@ -177,7 +209,7 @@
     "place": "放置",
     "makeChief": "定为族长",
     "cancelBox": "取消框选",
-    "newSquad": "把选中的人存成一队",
+    "newSquad": "存为第 {n} 队",
     "replaceSquad": "替换：用选中的人覆盖这一队",
     "disbandSquad": "解散这一队",
     "language": "语言",
