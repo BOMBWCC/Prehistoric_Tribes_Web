@@ -2,6 +2,7 @@
 // socket is substituted by default. DUEL_CLOUD=1 uses the public signal service.
 // Both cases use real ordered WebRTC channels between two local browsers.
 import assert from "node:assert/strict";
+import {existsSync} from "node:fs";
 import {build,preview} from "vite";
 import {chromium} from "playwright";
 
@@ -79,7 +80,17 @@ async function order(p,y) {
 try {
   const host=await mobile(),guest=await mobile();
   console.log("Signaling",cloud ? "PeerServer Cloud" : "local");
+  // A local preview can return index.html with status 200 for a missing JSON file.
+  // Check the actual boot requests before leaving the main menu (BUG-169).
+  const nameRequests=[];
+  host.on("request",r=>{
+    if (r.url().endsWith("/names.json")) nameRequests.push(r.url().slice(root.length));
+  });
   await host.goto(root);
+  await host.waitForSelector('[data-ui-label="duel.friends"]');
+  const expected=["en","zh-CN"].map(lang=>"i18n/"+lang+"/names.json")
+    .filter(file=>existsSync(new URL("../public/"+file,import.meta.url)));
+  assert.deepEqual(nameRequests.sort(),expected);
   await host.tap('[data-ui-label="duel.friends"]');
   await host.waitForSelector("#host");
   assert.equal(peers.size,0);

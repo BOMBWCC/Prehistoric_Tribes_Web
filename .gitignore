@@ -2,3 +2,10 @@ node_modules/
 dist/
 .DS_Store
 web/public/__oracle/
+
+# Local design review, generated translation sheet and scratch documents
+/.impeccable/
+/docs/ui-art-audit.zh-CN.md
+/docs/ui-translation.yml
+/docs/local/
+/docs/*.local.md

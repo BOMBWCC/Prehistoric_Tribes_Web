@@ -1,16 +1,19 @@
 // PLOT OF LAND with the starting store, normal income, fog, needs and raids.
 // BALANCE_REPORT=1 compares two build orders across difficulties and RNG offsets.
+// DEFENSE_REPORT=1 compares hard openings with rally, direct orders and replacement weapons.
 // This is a scripted opening, separate from the subsidised training run in pacing.mjs.
-const report = process.env.BALANCE_REPORT === "1";
+const defenseReport = process.env.DEFENSE_REPORT === "1";
+const report = defenseReport || process.env.BALANCE_REPORT === "1";
+const openingSamples = new Map();
 
-function opening(first, mode, offset, release = false) {
-  const name = [first, mode, release ? "flex" : "fixed", offset].join("-");
+function opening(first, mode, offset, release = false, defense = "") {
+  const name = [first, mode, defense || (release ? "flex" : "fixed"), offset].join("-");
   const difficulty = Number(mode === "hard");
   return {
     name: "balance: " + name,
     async run(t) {
       await t.page.waitForFunction(() => __prehistoricPixiMap.ready);
-      const result = await t.eval(({ first, mode, release, difficulty, offset, minutes }) => {
+      const result = await t.eval(({ first, mode, release, difficulty, offset, minutes, defense, defenseReport }) => {
         const rt = __prehistoricRuntime, g = rt.game, e = rt.denseState;
         const stock = rt.mainArrays.aShort[0], { UNIT, BLD } = S;
         g.difficulty = difficulty;
@@ -103,6 +106,77 @@ function opening(first, mode, offset, release = false) {
           }
         };
 
+        // At minute nine use the same horn command and flag placement as touch input.
+        // The game decides which armed villagers qualify. Never reveal enemy positions.
+        const rally = () => {
+          rt.runSelectionFlagsRefresh(true, false, false, false, true);
+          g.barMode = 2;
+          rt.stepFrameSelectionTransition();
+          g.menuCursor = rt.mainArrays.r.slice(0, g.frameLayoutAR).indexOf(11);
+          if (g.menuCursor < 0) throw new Error("rally unavailable");
+          rt.stepGameplayZAf();
+          for (let dy = -1; dy <= 3; dy++) for (let dx = 3; dx >= -1; dx--) {
+            const x = store.x + dx, y = store.y + dy;
+            if (rt.gridC[y]?.[x] !== 0 || rt.occupancyClass(x, y) !== 0) continue;
+            rt.touchMap.preview = { x, y };
+            rt.touchMap.place();
+            if (!g.formUpActive) throw new Error("flag not placed");
+            return { x, y };
+          }
+          throw new Error("no rally tile");
+        };
+        const fighters = new Map();
+        let flag = null, rallied = 0, fallen = 0, ordered = 0, replacements = 0;
+        let alarm = null, responses = 0, nextResponse = 0;
+        // Rally only marks skilled fighters. On a recent hit, manually send armed
+        // adults to a visible enemy near the alarm. Do not interrupt a fight.
+        const respond = tick => {
+          if (!alarm || tick < nextResponse || tick - alarm.tick > 100) return;
+          nextResponse = tick + 100;
+          let target = 0, nearest = 8 ** 2 + 1;
+          for (let id = 51; id <= 100; id++) {
+            if (!adult(id) || !outside(id)) continue;
+            const x = e[UNIT.X + id], y = e[UNIT.Y + id];
+            const d = (x - alarm.x) ** 2 + (y - alarm.y) ** 2;
+            if (d < nearest && rt.occupancyClass(x, y) === 0) {
+              target = id;
+              nearest = d;
+            }
+          }
+          if (!target) return;
+          for (const id of fighters.keys()) {
+            if (!outside(id) || ![0, 2].includes(held(id)) || [0, 1, 5, 6].includes(e[UNIT.TYPE + id])) continue;
+            order(id, e[UNIT.X + target], e[UNIT.Y + target]);
+            responses++;
+          }
+        };
+        // Replace each casualty's weapon once. Normal production, costs and pickup
+        // still apply. New adults are eligible under the same rules in all runs.
+        const reinforce = tick => {
+          for (const [id, weapon] of fighters) {
+            if (adult(id)) continue;
+            fighters.delete(id);
+            fallen++;
+            if (defense !== "reinforce") continue;
+            const smith = sites.find(s => s.kind === 0 && s.done && e[BLD.HP + s.id] > 0);
+            const queue = smith && rt.mainArrays.aByte3[0].find(row => row[11] === smith.id);
+            if (queue && queue[weapon] < 9) {
+              queue[weapon]++;
+              ordered++;
+            }
+          }
+          let marked = 0;
+          for (let id = 1; id <= 50; id++) {
+            if (!adult(id) || ![0, 2].includes(held(id))) continue;
+            if (!fighters.has(id) && fallen > replacements) replacements++;
+            fighters.set(id, held(id));
+            if (e[7979 + id] & 64) marked++;
+          }
+          if (tick === 4500 && defense) flag = rally();
+          if (flag && (defense === "guard" || defense === "reinforce")) respond(tick);
+          rallied = Math.max(rallied, marked);
+        };
+
         // The alert also fires for animals. Count only enemy tribe strikes that land.
         const strike = rt.entityStrikeGate, alert = rt.onTribeAttacked;
         let team, firstHit = null, hits = 0, schedule = g.subsystemAR;
@@ -115,6 +189,7 @@ function opening(first, mode, offset, release = false) {
         rt.onTribeAttacked = function(x, y) {
           if (team === 1) {
             firstHit ??= g.missionFrame - start;
+            alarm = { x, y, tick: g.missionFrame - start };
             hits++;
           }
           alert?.call(this, x, y);
@@ -159,10 +234,11 @@ function opening(first, mode, offset, release = false) {
           peak = Math.max(peak, clubs + spears);
           observeRaid(tick);
           const end = tick >= minutes * 500 || g.loopMode !== 1;
-          if (tick % 1000 === 0 || tick === 7500 || end) {
+          if (tick % 1000 === 0 || (defenseReport && tick === 4500) || tick === 7500 || end) {
             samples.push({ tick, people: stock[11], adults, clubs, spears, stock: [...before], ready: stock[5] + stock[7], hits });
           }
           if (end) break;
+          if (defenseReport) reinforce(tick);
           build(tick);
           if (tick % 25 === 0 && clubs + spears < 10) equip();
           let stalled = 0;
@@ -174,11 +250,23 @@ function opening(first, mode, offset, release = false) {
         }
         rt.entityStrikeGate = strike;
         rt.onTribeAttacked = alert;
-        return { initial, difficulty: g.difficulty, samples, sites, waves, firstHit, firstWeapon, enoughAdults, ten, peak, births, deaths, income, spent };
-      }, { first, mode, release, difficulty, offset, minutes: report ? 20 : 8 });
+        return { initial, difficulty: g.difficulty, samples, sites, waves, firstHit, firstWeapon, enoughAdults, ten, peak, births, deaths, income, spent,
+          flag, rallied, fallen, ordered, replacements, responses };
+      }, { first, mode, release, difficulty, offset, minutes: report ? 20 : 8, defense, defenseReport });
       if (report) console.log(JSON.stringify({ name, ...result }));
       t.expect.deepEqual(result.initial, { people: 11, room: 1, food: 10, wood: 20, stone: 10, bones: 5 });
       t.expect.equal(result.difficulty, difficulty);
+      t.expect.equal(result.samples.at(-1).people, result.initial.people + result.births - result.deaths);
+      if (defenseReport) {
+        const key = first + "-" + offset;
+        const before = result.samples.filter(s => s.tick <= 4500);
+        if (!openingSamples.has(key)) openingSamples.set(key, before);
+        t.expect.deepEqual(before, openingSamples.get(key), "same opening through minute nine");
+        if (defense) t.expect.ok(result.flag, "rally at minute nine");
+        if (defense === "guard" || defense === "reinforce") t.expect.ok(result.responses > 0, "support dispatched");
+        if (defense !== "reinforce") t.expect.equal(result.ordered, 0);
+        t.expect.ok(result.ordered <= result.fallen && result.replacements <= result.fallen);
+      }
       t.expect.ok(result.income[2] > 0 && result.income[3] > 0, "wood and stone delivered");
       t.expect.ok(result.sites[0]?.done > 0 && result.spent[2] > 0 && result.spent[3] > 0, "first building paid and finished");
       if (mode === "quiet") t.expect.equal(result.waves.length, 0);
@@ -201,7 +289,10 @@ function opening(first, mode, offset, release = false) {
   };
 }
 
-export default report
+export default defenseReport
+  ? [0, 1, 2].flatMap(offset => ["kitchen", "armoury"].flatMap(first =>
+      ["", "rally", "guard", "reinforce"].map(defense => opening(first, "hard", offset, true, defense))))
+  : report
   ? [0, 1, 2].flatMap(offset => ["easy", "hard", "quiet"].flatMap(mode =>
       ["kitchen", "armoury"].flatMap(first => [opening(first, mode, offset), opening(first, mode, offset, true)])))
   : [opening("armoury", "easy", 0), opening("kitchen", "easy", 0)];

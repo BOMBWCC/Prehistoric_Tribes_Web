@@ -2,6 +2,10 @@
 
 日常开发在 `BOMBWCC/Prehistoric_Tribes_Web` 完成。推送 `main` 会自动构建并发布 GitHub Pages。旧移植仓库里的 `publish.sh` 会覆盖此工作目录，不能用它同步这里的改动。
 
+## 当前范围（2026-12-30）
+
+原计划自动验证已收尾。保留现有单机规则与 WebRTC 休闲对战，未安排额外功能。本批修复和复测结果见[里程碑](milestones.md)。以下早期流程供回归和排错参考。
+
 ## 接手时先看
 
 | 想知道什么 | 记录位置 |
@@ -15,6 +19,10 @@
 - 发现问题先在 BUG 记录中查重。已有问题在原编号下追加日期和进展，新问题接着最大编号往下排。保留玩家描述，区分实测、推测和已确认的原因。
 - 修复时写明改动、验证方法、结果和发布情况。未复现的问题保留 OPEN。只调整测试时说明游戏行为是否改变。
 - 每批工作结束后更新开发日志。达到阶段目标或发布时更新里程碑，列出实际发布的提交和未发布的改动。日常记录不需要单独提交或推送。
+
+### 本地文档
+
+临时笔记放在 `docs/local/` 或使用 `docs/*.local.md`。界面素材盘点和生成的 `docs/ui-translation.yml` 只保留在本地，旧记录中的链接指向发布时的快照。新检出的仓库可用 `node web/scripts/export-ui-review.mjs` 生成最新对照表。提交时保留游戏读取的 JSON 和项目交接、里程碑、BUG、开发日志、联机方案及测试清单。
 
 ## 双人好友房与本地练习
 
@@ -96,7 +104,7 @@
 - [剧情与回话](../web/src/StoryHud.ts)共用兽皮和木框。剧情点击任意位置翻页，普通回话只有点气泡才关闭，50 步自动消失。底栏打开时回话上移，接任时清除。设置 `SPEECH_SHOTS` 为已有目录，运行 `npm --prefix web run scenarios -- speech.mjs` 输出截图。
 - [结算层](../web/src/StoryHud.ts)由 `buildEnd` 构建。胜负及得分页均只有点勾才翻页。`scoreBoard` 读双方短整数数组 19–24 项，点图标只改项目名与按下状态，不重新生成随机尾数。设置 `END_SHOTS` 为已有目录后运行 `npm --prefix web run scenarios -- results.mjs` 输出截图。
 - [开始菜单](../web/src/StartMenu.ts)的七个图标由 `options` 定义，关于页复用前四个图标对应的译文，作品说明与 [HelpCard](../web/src/HelpCard.ts) 共用两种语言 `help.json` 中唯一的 `id=about` 页。原字图仍在 `hd/menu/words`，生成预加载清单时跳过该目录。设置 `ENTRY_SHOTS` 为已有目录并运行 `npm --prefix web run scenarios -- entry.mjs` 输出截图。
-- [资源栏与旧菜单](ui-art-audit.zh-CN.md)已完成第十批。`.hud-bar::before` 与两角树叶共享 `--safe-top`，避免在地图下方再填色。旧横排列表只在没有对应触屏面板时使用左右键。设置 `EDGE_SHOTS` 为已有目录并运行 `npm --prefix web run scenarios -- edges.mjs` 可导出截图，旧入口由测试单独构造。
+- [资源栏与旧菜单][ui-audit]已完成第十批。`.hud-bar::before` 与两角树叶共享 `--safe-top`，避免在地图下方再填色。旧横排列表只在没有对应触屏面板时使用左右键。设置 `EDGE_SHOTS` 为已有目录并运行 `npm --prefix web run scenarios -- edges.mjs` 可导出截图，旧入口由测试单独构造。
 - [随机操作](../web/tests/scenarios/monkey.mjs)按画面上可见的控件抽取。设置 `MONKEY_TRACE` 为已有目录后运行 `npm --prefix web run scenarios -- monkey.mjs` 可保留每步操作，未设置时遇到基准偏差会输出临时文件位置。复核时先比较首个不同点击，再看库存、建筑和最终数据，见 BUG-094、144。
 
 - 号角已去除人数、空闲快捷选人和未编队战士入口。建筑面板不提示缺人，放置不显示材料缺口。
@@ -117,7 +125,7 @@
 
 ## 本地验证
 
-在仓库根目录运行。场景测试使用本机 Chrome，完整手测清单见 [test-cases.md](../web/tests/test-cases.md)。
+在仓库根目录运行。函数测试 `npm --prefix web test` 需要支持 `--experimental-strip-types` 的 Node.js 版本。场景测试使用本机 Chrome，完整手测清单见 [test-cases.md](../web/tests/test-cases.md)。
 
 ```sh
 npm --prefix web run scenarios -- roster.mjs cancel.mjs "pinch:" "real touch:" "holding horn" "box select" "squads:" --jobs 3
@@ -126,6 +134,8 @@ npm --prefix web run scenarios -- admission.mjs status.mjs "help: all" "building
 npm --prefix web run scenarios -- equipment.mjs "store:" "rally /" "squads:" --jobs 3
 npm --prefix web run scenarios -- dispatch.mjs "squads:" "several villagers:" --jobs 3
 BALANCE_REPORT=1 npm --prefix web run scenarios -- balance.mjs --jobs 3
+DEFENSE_REPORT=1 npm --prefix web run scenarios -- balance.mjs --jobs 2
+BATTLE_TIMING=1 npm --prefix web run scenarios -- battle.mjs --jobs 2
 BATTLE_MATRIX=1 npm --prefix web run scenarios -- battle.mjs --jobs 2
 PERF_SOAK=1 npm --prefix web run scenarios -- "one hour unattended" --jobs 1
 PERF_REPORT=1 npm --prefix web run scenarios -- performance.mjs --jobs 1
@@ -144,3 +154,5 @@ npm --prefix web test
 npm --prefix web run build
 npm --prefix web run scenarios
 ```
+
+[ui-audit]: https://github.com/BOMBWCC/Prehistoric_Tribes_Web/blob/312eb02a3a073162a6a73752343bae0951694153/docs/ui-art-audit.zh-CN.md

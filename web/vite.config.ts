@@ -19,11 +19,15 @@ const originalArt = (): Plugin => ({
   },
 });
 
+// Optional name libraries stay in public/ so translators can add them alongside speakers.json.
+const i18n = path.resolve(__dirname, "public/i18n");
+const nameFolders = fs.readdirSync(i18n).filter(folder => fs.existsSync(path.join(i18n, folder, "names.json")));
+
 export default defineConfig({
   // Relative URLs, so the build also runs from a sub-path (GitHub Pages: /<repo>/).
   base: "./",
   // Pages serves two independent entry points. Only the duel imports WebRTC.
-  define: { __DUEL_P2P__: true, __DUEL_HOSTED__: false },
+  define: { __DUEL_P2P__: true, __DUEL_HOSTED__: false, __VILLAGER_NAME_FOLDERS__: JSON.stringify(nameFolders) },
   build: { rollupOptions: { input: ["index.html", "duel.html"] } },
   // The Chinese text is read straight from ../docs/translation-zh-CN.json (its single source), so the
   // dev server may serve files from the repository root.

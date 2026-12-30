@@ -76,12 +76,13 @@ export function loadStoryTexts(folder: string): Promise<StoryTexts> {
 export type VillagerNames = { male?: string[]; female?: string[]; cannibal?: string };
 
 const FOLDERS = ["en", "zh-CN"];
+declare const __VILLAGER_NAME_FOLDERS__: readonly string[];
 
 /** Every language folder's names, read once at boot (a villager is named the moment it is made). */
 export async function loadVillagerNames(): Promise<Record<string, VillagerNames>> {
   const entries = await Promise.all(FOLDERS.map(async (folder) => {
     const [names, speakers] = await Promise.all([
-      json<VillagerNames>(`i18n/${folder}/names.json`, {}),
+      __VILLAGER_NAME_FOLDERS__.includes(folder) ? json<VillagerNames>(`i18n/${folder}/names.json`, {}) : {},
       json<Record<string, string>>(`i18n/${folder}/speakers.json`, {}),
     ]);
     return [folder, { ...names, cannibal: speakers.cannibal }] as const;

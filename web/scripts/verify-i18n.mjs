@@ -50,7 +50,8 @@ for (const language of fs.readdirSync(dir).filter((name) => fs.statSync(path.joi
   const names = read(`${language}/speakers.json`, true);
   if (names && (!isObject(names) || !Object.values(names).every(isText))) errors.push(`${language}/speakers.json: { "code": "name" }`);
   for (const code of Object.keys(names ?? {})) if (!(code in faces)) errors.push(`${language}/speakers.json: ${code} is not in speakers.json`);
-  const library = read(`${language}/names.json`, true);
+  // English is the fallback for every language without its own name library.
+  const library = read(`${language}/names.json`, language !== "en");
   if (library && !(isObject(library) && ["male", "female"].every((list) => Array.isArray(library[list]) && library[list].every(isText)))) errors.push(`${language}/names.json: { "male": [names], "female": [names] }`);
   // Each translation follows the same chapters and uses the same topic icons.
   const help = read(`${language}/help.json`);
