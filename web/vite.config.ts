@@ -22,6 +22,9 @@ const originalArt = (): Plugin => ({
 export default defineConfig({
   // Relative URLs, so the build also runs from a sub-path (GitHub Pages: /<repo>/).
   base: "./",
+  // Pages serves two independent entry points. Only the duel imports WebRTC.
+  define: { __DUEL_P2P__: true, __DUEL_HOSTED__: false },
+  build: { rollupOptions: { input: ["index.html", "duel.html"] } },
   // The Chinese text is read straight from ../docs/translation-zh-CN.json (its single source), so the
   // dev server may serve files from the repository root.
   // A fixed port on the local network (user 2026-10-29): the phone opens http://<LAN address>:5173;

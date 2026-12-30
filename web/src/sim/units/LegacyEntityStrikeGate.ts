@@ -87,6 +87,8 @@ export type LegacyEntityStrikeGateInput = {
   readonly v: number;
   /** b.a:[[S (#63) row 0 index 17 -- the chief. */
   readonly chief: number;
+  /** In practice each human side has its own chief. */
+  readonly duelChief?: number;
   /** b.d:[S (#152). */
   readonly dShort: Int16Array;
   /** c.f:[B (#171) -- the hit-point mirror. */
@@ -183,9 +185,10 @@ export function stepLegacyEntityStrikeGate(
   if (p3 < 2 && k3() === 0 && (k0() === 1 || k0() === 2)) return false;
 
   // Offsets 312..456.
-  if (p3 === 0) {
-    const dx = (state[v] ?? 0) - (state[input.chief] ?? 0);
-    const dy = (state[UNIT_Y + v] ?? 0) - (state[UNIT_Y + input.chief] ?? 0);
+  const leader = input.duelChief ?? input.chief;
+  if (input.duelChief === undefined ? p3 === 0 : leader > 0 && state[UNIT_HP+leader] > 0) {
+    const dx = (state[v] ?? 0) - (state[leader] ?? 0);
+    const dy = (state[UNIT_Y + v] ?? 0) - (state[UNIT_Y + leader] ?? 0);
     if (dx >= -4 && dx <= 4 && dy >= -4 && dy <= 4) p7 = Math.trunc((p7 * 3) / 2);
   }
 

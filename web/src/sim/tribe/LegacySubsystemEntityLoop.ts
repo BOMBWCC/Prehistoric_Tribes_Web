@@ -9,6 +9,8 @@ export type LegacySubsystemEntityLoopInput = {
   readonly q: number;
   readonly bByte: number;
   readonly scheduler: { kByte: number };
+  /** A live duel rotates initiative. The campaign keeps its original order. */
+  readonly secondTeamFirst?: boolean;
   readonly onPrepass?: () => void;
   readonly onTeamOneAuxiliary?: () => void;
   readonly onTeamStart?: (team: number) => void;
@@ -51,7 +53,8 @@ export type LegacySubsystemEntityLoopInput = {
  */
 export function runLegacySubsystemEntityLoop(input: LegacySubsystemEntityLoopInput): void {
   input.onPrepass?.();
-  for (let team = 0; team < 2; team += 1) {
+  for (let turn = 0; turn < 2; turn += 1) {
+    const team = input.secondTeamFirst ? 1-turn : turn;
     // b.e() offsets 4..6 and 738..745: `u:I = 0` before the loop and `u:I += 1`
     // at the end of each iteration, i.e. u:I IS the team index the whole body
     // reads. BUG FIX (2026-09-10): the port kept the loop variable local and

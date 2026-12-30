@@ -1,0 +1,14 @@
+# Friend-room pilot only. The single-player Pages workflow stays independent.
+services:
+  - type: web
+    name: prehistoric-tribes-duel
+    runtime: node
+    region: singapore
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: npm --prefix web ci --include=dev && npm --prefix web run build:duel
+    startCommand: node web/duel/host.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"

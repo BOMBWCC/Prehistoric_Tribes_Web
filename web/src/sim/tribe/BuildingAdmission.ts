@@ -13,7 +13,8 @@ export class BuildingAdmission {
 
   decide(rt: LegacyRuntimeState, id: number, record: number, available: boolean) {
     const e = rt.denseState;
-    if (id > 50 || record < 1 || record > 30 || e[BLD_HP + record] <= 0 || e[BLD_WORK + record]) return;
+    const base = rt.duel && id > 50 ? 30 : 0;
+    if ((id > 50 && !rt.duel) || record <= base || record > base+30 || e[BLD_HP + record] <= 0 || e[BLD_WORK + record]) return;
     const kind = e[BLD_KIND + record], type = e[UNIT_TYPE + id];
     if ((kind === 1 && type === 61) || (kind === 5 && type === 72) || (kind === 9 && type === 100)) {
       if (available) return;
@@ -22,7 +23,7 @@ export class BuildingAdmission {
       rt.selectEntityTypeAfterQ(id);
       return "leave";
     }
-    if (kind !== 8 || type !== 51) return;
+    if (id > 50 || kind !== 8 || type !== 51) return;
     if (!e[BLD_OWNER + record]) {
       this.patients.delete(record);
       return;

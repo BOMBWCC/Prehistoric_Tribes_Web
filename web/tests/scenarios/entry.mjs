@@ -48,7 +48,8 @@ export default sizes.map(([width,height,inset = 0]) => ({
     await snap("main");
     const icons = () => t.page.locator(".start-options img").evaluateAll(all => all.map(i => i.src));
     const main = await icons();
-    t.expect.equal(main.length,4);
+    t.expect.equal(main.length,6);
+    t.expect.ok(await t.visible('.start-item[data-ui-label="duel.friends"]'));
     await tap("start.about");
     const about = t.page.locator(".start-about-content");
     for (const [locale,suffix] of [["zh-CN",""],["en","-en"]]) {
@@ -59,7 +60,7 @@ export default sizes.map(([width,height,inset = 0]) => ({
         return help.sections.flatMap(s => s.pages).find(p => p.id==="about");
       },locale);
       t.expect.equal(await about.locator("p").textContent(),credits.text);
-      t.expect.equal(await about.locator(".start-legend > span").count(),4);
+      t.expect.equal(await about.locator(".start-legend > span").count(),5);
       await snap("about"+suffix);
       t.expect.ok(await about.evaluate(el => {
         el.scrollTop = el.scrollHeight;

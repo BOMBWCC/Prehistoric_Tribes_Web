@@ -39,6 +39,8 @@ export type LegacyEntityModeSelectInput = {
   readonly entityId: number;
   /** b.u:I (#222). */
   readonly team: number;
+  /** A worker waiting for a free approach still looks idle to nearby villagers. */
+  readonly protectWorkers?: boolean;
   /** f.c:S / f.d:S. */
   readonly mapWidth: number;
   readonly mapHeight: number;
@@ -49,6 +51,11 @@ export type LegacyEntityModeSelectInput = {
 };
 
 const toByte = (value: number) => ((value & 0xff) ^ 0x80) - 0x80;
+
+function waitingForWork(input: LegacyEntityModeSelectInput, id: number) {
+  const type = input.state[UNIT_TYPE + id];
+  return input.protectWorkers && (type === 77 || type === 58);
+}
 
 function isIdleMode(mode: number): boolean {
   return mode === 8 || mode === 9 || (mode >= 15 && mode <= 18);
@@ -131,6 +138,7 @@ export function stepLegacyEntityFaceNeighbour(input: LegacyEntityModeSelectInput
   const facing = state[UNIT_DIRECTION + v] ?? 0;
   raw.y = input.gridC[(state[UNIT_Y + v] ?? 0) + table(1, 8 + facing)]?.[(state[v] ?? 0) + table(1, facing)] ?? 0;
   const y = raw.y;
+  if (waitingForWork(input, y)) return;
   if (y <= u * 50 || y > (u + 1) * 50 || !isIdleMode(state[UNIT_MODE + y] ?? 0)) return;
   state[UNIT_MODE + y] = (state[UNIT_CARRY_KIND + y] ?? 0) === 0 && (state[UNIT_HELD_ITEM + y] ?? 0) !== 1 ? -101 : -100;
   state[UNIT_DIRECTION + y] = ((state[UNIT_DIRECTION + v] ?? 0) + 4) & 7;
@@ -142,11 +150,13 @@ export function stepLegacyEntityFaceNeighbour(input: LegacyEntityModeSelectInput
 export function stepLegacyEntityGreetNeighbour(input: LegacyEntityModeSelectInput): boolean {
   const { state, entityId: v, raw, team: u, scratch } = input;
   const table = (row: number, index: number) => input.packedBytes[(input.packedOffsets[row] ?? 0) + index] ?? 0;
+  if (waitingForWork(input, v)) return false;
   for (scratch.C = (state[v] ?? 0) - 1; scratch.C < (state[v] ?? 0) + 2; scratch.C += 2) {
     for (scratch.D = (state[UNIT_Y + v] ?? 0) - 1; scratch.D < (state[UNIT_Y + v] ?? 0) + 2; scratch.D += 1) {
       if (scratch.C <= 0 || scratch.C >= input.mapWidth - 1 || scratch.D <= 0 || scratch.D >= input.mapHeight - 1) continue;
       raw.y = input.gridC[scratch.D]?.[scratch.C] ?? 0;
       const y = raw.y;
+      if (waitingForWork(input, y)) continue;
       if (y <= u * 50 || y > (u + 1) * 50 || !isIdleMode(state[UNIT_MODE + y] ?? 0)) continue;
       state[UNIT_MODE + v] = (state[UNIT_CARRY_KIND + v] ?? 0) === 0 && (state[UNIT_HELD_ITEM + v] ?? 0) !== 1 ? -101 : -100;
       state[UNIT_DIRECTION + v] = table(53, (12 + scratch.D - (state[UNIT_Y + v] ?? 0)) * 25 + 12 + scratch.C - (state[v] ?? 0)) % 10;

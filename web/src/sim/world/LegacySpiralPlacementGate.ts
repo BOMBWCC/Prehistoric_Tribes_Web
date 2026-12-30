@@ -148,8 +148,9 @@ export type LegacySpiralPlacementGateInput = {
   readonly entityB: number;
   /** b's own ae:I (#105), ambient. Mode 3 only. */
   readonly ae: number;
-  /** Java local 7's starting value; always 1 at every known real call site. */
+  /** Java local 7's starting value; 1 in single player, -1 for a rotated duel exit. */
   readonly initialStep?: number;
+  readonly preferOrigin?: boolean;
   /** mode===1: also skip a cell whose 8 neighbours are all off the map or fixed obstacles (cell < 0),
    *  a one-cell pocket nobody can walk out of (BUG-062, not in the original). */
   readonly skipPockets?: boolean;
@@ -291,6 +292,12 @@ export function checkLegacySpiralPlacementGate(input: LegacySpiralPlacementGateI
   const { dense, packedBytes, packedOffsets, saveOffsets, id } = input;
   input.bScalars.bField232 = 0;
 
+  if (input.preferOrigin && input.mode === 1 && input.gridC[input.originY]?.[input.originX] === 0 &&
+      !isPocket(input,input.originX,input.originY)) {
+    dense[saveOffsets[31]+id] = input.originX;
+    dense[saveOffsets[32]+id] = input.originY;
+    return true;
+  }
   const offsets = [0, 0];
   let step = javaByte(input.initialStep ?? 1);
 

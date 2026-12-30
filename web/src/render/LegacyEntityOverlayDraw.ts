@@ -186,6 +186,7 @@ import { UNIT_FLAGS, UNIT_HP, UNIT_MAX_HP, UNIT_MELEE_SKILL, UNIT_RANGED_SKILL, 
 export type LegacyEntityOverlayDrawState = {
   /** On touch screens the active selection is authoritative, including "none". */
   readonly touchSelected?: boolean;
+  readonly duelDamage?: boolean;
   /** f.s:Z (#365). */
   readonly sFlag: boolean;
   /** f.ao:I (#211). */
@@ -365,8 +366,8 @@ export function stepLegacyEntityOverlayDraw(
     );
   }
 
-  // Offsets 626-1514: everything below is gated on aq<=50.
-  if (state.aq <= 50) {
+  // The campaign only shows friendly bars. Duel clients also show visible wounded opponents.
+  if (state.aq <= 50 || state.duelDamage) {
     // Only the original keypad input uses hover, cursor cells and building focus.
     const focused = state.touchSelected ?? (() => {
       const cell = state.gridC[state.viewportOriginK + state.scrollA]?.[state.viewportOriginI + state.scrollY] ?? 0;
@@ -374,7 +375,7 @@ export function stepLegacyEntityOverlayDraw(
         (state.dense[UNIT_SELECTION + state.aq] ?? 0) === state.FByte ||
         state.aq === cell || (state.XByte !== 0 && -cell === (state.dense[UNIT_RECORD + state.aq] ?? 0));
     })();
-    if (state.frameLayoutAq === 0 || (state.frameLayoutAq === 1 && focused)) {
+    if (state.aq <= 50 && (state.frameLayoutAq === 0 || (state.frameLayoutAq === 1 && focused))) {
       callbacks.onDrawComposite?.(
         577 + (state.dense[2222 + state.aq] ?? 0),
         state.ar + (state.byteTables[12]?.[state.ao] ?? 0),
@@ -388,7 +389,7 @@ export function stepLegacyEntityOverlayDraw(
     // threshold OR the XByte fallback).
     if (!state.entityFocusFlag && (state.dense[UNIT_HP + state.aq] ?? 0) > 0) {
       const hurt = idiv(state.dense[UNIT_MAX_HP + state.aq] ?? 0, 3) * 2 > (state.dense[UNIT_HP + state.aq] ?? 0);
-      if (focused || hurt) {
+      if (focused || hurt || state.duelDamage) {
         // Offsets 1003-1074.
         const local1 = idiv(state.dense[UNIT_MAX_HP + state.aq] ?? 0, 20);
         let local2 = 0;

@@ -2,6 +2,7 @@ import { stepLegacySubsystemEntityRegen } from "../tribe/LegacySubsystemEntityRe
 import { UNIT_AGE, UNIT_FLAGS, UNIT_HP, UNIT_MELEE_SKILL, UNIT_MODE, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_RANGED_SKILL, UNIT_THOUGHT, UNIT_TYPE, UNIT_Y } from "../../core/DenseLayout";
 
 export type LegacyEntityStatusGuardInput = {
+  readonly duel?: boolean;
   readonly state: Int8Array;
   readonly packedBytes: Int8Array;
   readonly packedOffsets: Int16Array;
@@ -145,15 +146,16 @@ export function stepLegacyEntityStatusGuard(input: LegacyEntityStatusGuardInput)
   // Offsets 320..361: `f.c & (1414 < 12 ? 1 : u == 0 ? 3 : 15)`. CORRECTED
   // 2026-09-15: the port had both tests inverted, so a team-0 adult aged every
   // 250 frames instead of every 500.
-  const counterGate = level < 12 ? 1 : team === 0 ? 3 : 15;
+  const counterGate = level < 12 ? 1 : (team === 0 || input.duel) ? 3 : 15;
   if ((frame & counterGate) === 0) {
     state[6666 + id] = (state[6666 + id] ?? 0) + 1;
   }
 
   // offset 383..410: q() gate.
-  if ((frame & 3) === (id & 3)) {
+  const phase = input.duel && id > 50 ? id - 50 : id;
+  if ((frame & 3) === (phase & 3)) {
     if (!stepLegacySubsystemEntityRegen({
-      state, packedBytes, packedOffsets, gridC, entityId: id, team, frame,
+      state, packedBytes, packedOffsets, gridC, entityId: id, team, frame, duel:input.duel,
       randomRemainder: input.randomRemainder,
       fQByte: input.fQByte,
       bShort: input.bShort,
@@ -220,7 +222,9 @@ export function stepLegacyEntityStatusGuard(input: LegacyEntityStatusGuardInput)
   }
 
   // offset 657..727: dense[5050+id] bump, conditional dense[1111+id] mask.
-  state[5050 + id] = (state[5050 + id] ?? 0) + 1;
+  // In duel practice an idle unit holds position indefinitely. The signed
+  // byte must stay ready for a new order, even after 127 idle ticks.
+  if (!input.duel || state[5050 + id] < 127) state[5050 + id] = (state[5050 + id] ?? 0) + 1;
   if ((state[UNIT_OFFSET_X + id] ?? 0) === 0 && (state[UNIT_OFFSET_Y + id] ?? 0) === 0) {
     state[1111 + id] = (state[1111 + id] ?? 0) & 240;
   }

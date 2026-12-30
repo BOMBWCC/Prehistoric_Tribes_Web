@@ -1751,7 +1751,7 @@ button.notice:not(.leaving) {
   border-radius: 8px;
 }
 
-/* A leafy rail with two or three hanging stones. The button, including
+/* A leafy rail with two or four hanging stones. The button, including
    its difficulty caption, is the touch target. */
 .start-options, .start-warning, .start-about {
   position: absolute;
@@ -1772,6 +1772,10 @@ button.notice:not(.leaving) {
 .start-menu:is([data-page="mode"], [data-page="difficulty"]) .start-options {
   --tile: min(32vw, 15dvh, 126px);
   gap: calc(.22 * var(--tile));
+}
+
+.start-menu[data-page="main"] .start-options {
+  --tile: min(20.5vw, 15dvh, 112px);
 }
 
 .start-options::before,
@@ -1840,12 +1844,18 @@ button.notice:not(.leaving) {
   image-rendering: pixelated;
 }
 
-.start-glyph:is(.custom, .continue, .newgame) img + img {
+.start-glyph:is(.custom, .continue, .newgame, .friends) img + img {
   width: 48%;
   height: 48%;
   place-self: end;
   margin: 0 6% 7% 0;
   filter: drop-shadow(0 2px 0 #311302b0);
+}
+
+.start-glyph.friends img + img {
+  width: 30%;
+  height: 38%;
+  image-rendering: pixelated;
 }
 
 .start-glyph.continue img + img {
@@ -1914,16 +1924,16 @@ button.notice:not(.leaving) {
 
 .start-legend {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
   width: 100%;
   margin-top: 12px;
-  font-size: 13px;
+  font-size: clamp(11px, 3.35vw, 13px);
 }
 
 .start-legend .start-glyph {
   margin: auto;
-  width: min(14vw, 58px);
+  width: min(12.5vw, 50px);
   filter: none;
 }
 
@@ -1936,7 +1946,7 @@ button.notice:not(.leaving) {
     padding: 20px 16px 17px;
     font-size: 14px;
   }
-  .start-legend { margin-top: 6px; gap: 2px; font-size: 12px; }
+  .start-legend { margin-top: 6px; gap: 2px; }
 }
 
 @media (max-height: 540px) {

@@ -4,13 +4,18 @@ import vm from "node:vm";
 import fs from "node:fs";
 import { denseRequire } from "./dense-layout-require.mjs";
 
-const path = `${new URL("../src/sim/world/LegacyFootprintCheck.ts", import.meta.url).pathname}`;
-const output = ts.transpileModule(fs.readFileSync(path, "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const module = { exports: {} };
-vm.runInNewContext(output, { require: denseRequire, module, exports: module.exports, Int8Array, Int16Array });
-const { canPlaceLegacyFootprint } = module.exports;
+function loadWorldModule(name, require = denseRequire) {
+  const path = new URL(`../src/sim/world/${name}.ts`, import.meta.url);
+  const output = ts.transpileModule(fs.readFileSync(path, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const module = { exports: {} };
+  vm.runInNewContext(output, { require, module, exports: module.exports, Int8Array, Int16Array });
+  return module.exports;
+}
+const access = loadWorldModule("ConstructionAccess");
+const { canPlaceLegacyFootprint } = loadWorldModule("LegacyFootprintCheck",
+  specifier => specifier === "./ConstructionAccess" ? access : denseRequire(specifier));
 
 const packedBytes = new Int8Array(17638);
 const packedOffsets = new Int16Array(312);
@@ -42,4 +47,18 @@ assert.equal(canPlaceLegacyFootprint({ ...input, occupancyClass: () => 0 }, 1, 1
 // let buildings straddle the map edge.
 assert.equal(canPlaceLegacyFootprint({ ...input, occupancyClass: () => 0 }, 5, 5, 3, true), false);
 assert.equal(canPlaceLegacyFootprint({ ...input, occupancyClass: () => 0 }, 4, 4, 3, true), false, "partially out of bounds also rejects");
+// The original entrance (2,3) is blocked, but its rotated counterpart (1,0) is open.
+packedBytes[100 + 104 + 18] = packedBytes[100 + 130 + 18] = 2;
+packedOffsets[20] = 400;
+packedOffsets[22] = 500;
+packedOffsets[23] = 600;
+packedBytes[400 + 18] = 1;
+packedBytes[500 + 18*3] = 1;
+packedBytes[600 + 18*3] = 2;
+map[3][2] = -124;
+const duel = { ...input, symmetricSites: true };
+assert.equal(canPlaceLegacyFootprint(input, 1, 1, 18, false), false);
+assert.equal(canPlaceLegacyFootprint(duel, 1, 1, 18, false), true);
+map[0][1] = -125;
+assert.equal(canPlaceLegacyFootprint(duel, 1, 1, 18, false), false);
 console.log("f.a(int,int,int,boolean) raw footprint check OK");

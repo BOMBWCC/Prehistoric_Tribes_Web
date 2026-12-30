@@ -1,4 +1,5 @@
 import type { LegacyRuntimeState } from "../../core/LegacyRuntimeState";
+import { mirroredWorkplace } from "../world/ConstructionAccess";
 import { stepLegacySubsystemEntityRevertIdle } from "./LegacySubsystemEntityRevertIdle";
 import { stepLegacyClassCReset } from "../../platform/LegacyResourceTables";
 import { LegacySubsystemArrays } from "../../core/LegacySubsystemArrays";
@@ -254,15 +255,17 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
     {
       // b.e()'s own u:I maintenance -- see LegacySubsystemEntityLoop.ts's
       // note at rt callback's call site.
+      secondTeamFirst: !!rt.duel?.fighting && (rt.game.missionFrame & 1) !== 0,
       onTeamStart: (team) => { rt.game.bTeam = team; },
       onV: (v) => { rt.game.bUnit = v; },
       readV: () => rt.game.bUnit,
-      onTeamOneAuxiliary: () => { subsystemTeamOneAiMuster(rt); },
+      onTeamOneAuxiliary: rt.duel ? undefined : () => { subsystemTeamOneAiMuster(rt); },
       // b.e()'s offset-31 `a(0)` (#281, stepLegacySubsystemWorkerDispatch),
       // result popped. WIRED 2026-09-22 -- the last of e()'s four unwired
       // calls; the method itself was already ported for y()/ap().
       onWorkerDispatchPass: (argument) => {
         stepLegacySubsystemWorkerDispatch({
+          duelStock: rt.duel ? rt.mainArrays.aShort[rt.game.bTeam] : undefined,
           state: rt.denseState,
           fields: liveView<{ v: number }>(rt.game, { v: "bUnit" }),
           packedBytes: rt.packedBytes,
@@ -363,6 +366,7 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
         );
       },
       onEntityStatusCheck: (id) => stepLegacyEntityStatusGuard({
+        duel: !!rt.duel,
         fields: liveView<{ B: number }, LegacySubsystemArrays>(rt.subsystemArrays, { B: "bField8" }),
         onFBump: () => { rt.subsystemArrays.bField16 += 1; },
         state: rt.denseState,
@@ -374,7 +378,8 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
         team: id <= 50 ? 0 : 1,
         frame: rt.game.missionFrame,
         subsystemGFFlagByte: rt.game.subsystemGFFlagByte,
-        randomRemainder: (mask, divisor) => rt.randomRemainder(mask, divisor),
+        randomRemainder: (mask, divisor) => rt.duel
+          ? rt.workerRandomRemainder(id,"growth",mask,divisor) : rt.randomRemainder(mask,divisor),
         fQByte: rt.game.mission,
         bShort: rt.saveOffsets,
         shortTableBOffsets: rt.sectionOffsets,
@@ -480,10 +485,13 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
             // the tile. The enemy can move before the fighter finishes a step.
             const e = rt.denseState;
             const enemy = e[UNIT_WORK_TARGET + id];
-            if (rt.game.bTeam === 0 && enemy > 50 && enemy <= 100 && e[UNIT_HP + enemy] > 0 &&
+            const side = id > 50 ? 1 : 0;
+            const hostile = rt.duel ? enemy > 0 && (enemy > 50) !== !!side : rt.game.bTeam === 0 && enemy > 50;
+            if (hostile && enemy <= 100 && e[UNIT_HP + enemy] > 0 &&
                 e[UNIT_AGE + enemy] >= 12 && e[UNIT_AGE + id] >= 12) {
               const tx = e[enemy], ty = e[UNIT_Y + enemy];
-              if (rt.gridC[ty]?.[tx] === enemy && rt.occupancyClass(tx, ty) === 0) {
+              const visible = rt.duel ? rt.duel.visible[side].has(ty*64+tx) : rt.occupancyClass(tx, ty) === 0;
+              if (rt.gridC[ty]?.[tx] === enemy && visible) {
                 x = e[UNIT_TARGET_X + id] = tx;
                 y = e[UNIT_TARGET_Y + id] = ty;
               }
@@ -533,7 +541,13 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
           onByteDispatch: (targetId, value) => { rt.changeEntityType(targetId, value); },
         });
       },
-      onEntityDecisionCheck: (id) => rt.stepEntityDecisionCheck(id),
+      onEntityDecisionCheck: (id) => {
+        // In duel practice, hold position after arriving. The usual
+        // idle decision can send one worker fleeing and the other in pursuit.
+        if (rt.duel && rt.denseState[UNIT_ORDER + id] === 0 &&
+            [69, 83, 84].includes(rt.denseState[UNIT_TYPE + id])) return false;
+        return rt.stepEntityDecisionCheck(id);
+      },
       onEntityLoopTail: (id, team) => subsystemEntityLoopTail(rt, id, team),
       onEntityCoreUpdate: (id, team) => {
         // b.e() reaches b.v() after the decision branch.  The f.j[][] table
@@ -618,6 +632,8 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
           onFilterWorkers: (record) => rt.filterEntityLifecycle(record, false, (row, column) => rt.gridC[row]?.[column] ?? 0),
           // private void x(): the worker leaves its record -- rewritten 2026-09-15.
           onX: () => {
+            const e = rt.denseState, record = e[UNIT_RECORD + id], kind = e[BLD_KIND + record];
+            const siteExit = !!rt.duel && record > 0 && mirroredWorkplace(kind);
             stepLegacyEntityAssociationCleanup({
               state: rt.denseState,
               packedBytes: rt.packedBytes,
@@ -632,10 +648,13 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
               mapHeight: rt.game.mapHeight,
               onRecordWorkerLevel: (record) => stepLegacySubsystemRecordWorkerLevel(rt.denseState, record, rt.game.bTeam),
               onGate: (mode, scanLimit, x, y) => {
+                // Leave through the work position used to enter. The table's fixed
+                // exit would send a carrier around the site on every pickup.
+                if (siteExit && scanLimit === 127) { x = e[id]; y = e[UNIT_Y+id]; }
                 // BUG-062: never put the leaving worker in a one-cell pocket.
                 rt.checkSpiralPlacementGate(mode, scanLimit, x, y, id, (occupant) => checkLegacyEntityOccupant({
                   state: rt.denseState, packedBytes: rt.packedBytes, packedOffsets: rt.packedOffsets, id,
-                }, occupant), true);
+                }, occupant), true, siteExit);
               },
               onP: () => stepLegacySubsystemEntityRevertIdle(rt.denseState, id),
               onSelectionRelease: (entityId) => rt.releaseEntitySelection(entityId),
@@ -656,7 +675,9 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
                 rt.game.subsystemEntityZ = rt.occupancyCheck(id, x, y, layer);
               },
               onN: () => rt.stepSubsystemN(id, rt.game.bTeam),
-              randomRemainder: (mask, divisor) => rt.randomRemainder(mask, divisor),
+              rotateIdleExit: siteExit && id > 50,
+              randomRemainder: (mask, divisor) => siteExit
+                ? rt.workerRandomRemainder(id,"exit",mask,divisor) : rt.randomRemainder(mask,divisor),
             });
           },
           onE: () => {
@@ -711,6 +732,7 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
               // v = a(v) (#281): the dispatch borrows v:I and hands back its argument.
               onWorkerDispatch: (arg) => {
                 rt.game.bUnit = stepLegacySubsystemWorkerDispatch({
+                  duelStock: rt.duel ? rt.mainArrays.aShort[team] : undefined,
                   state: rt.denseState,
                   fields: liveView<{ v: number }>(rt.game, { v: "bUnit" }),
                   packedBytes: rt.packedBytes,
@@ -839,6 +861,8 @@ export function stepSubsystemFrame(rt: LegacyRuntimeState): void {
     // e()'s own exception table (offsets 0..832 -> 833, pop;return) --
     // see the docblock above rt try block for the full derivation.
   }
+  // The local duel clearing has no wildlife or single-player mission director.
+  if (rt.duel) return;
   // b's u/v/w, live (2026-09-23): the animal loop's e(boolean) writes w
   // and the loop counter is v, so a copy written back afterwards was wrong.
   const hRaw = liveView<{ u: number; v: number; w: number }>(rt.game, {
@@ -2399,6 +2423,7 @@ export function subsystemEntityTransform(rt: LegacyRuntimeState, id: number, x: 
     packedOffsets: rt.packedOffsets,
     saveOffsets: rt.saveOffsets,
     visibilityBits: rt.mainArrays.aInt,
+    duelSight: rt.duel?.visible[rt.game.bTeam],
     k: rt.game.subsystemKBytes,
     id,
     x,
@@ -2503,8 +2528,9 @@ export function subsystemEntityJTrigger(rt: LegacyRuntimeState, id: number): voi
   arrays.bField10 = (x1 + t36) * g.subsystemA;
 
   const x3 = packedBytes[(packedOffsets[35] ?? 0) + type] ?? 0;
-  if (x3 >= 69 && x3 <= 74 && rt.game.bTeam === 0) {
-    const idx17 = aShort[0]?.[17] ?? 0;
+  // Single player only buffs the human side. Both duel seats have their own chief.
+  if (x3 >= 69 && x3 <= 74 && (rt.game.bTeam === 0 || rt.duel)) {
+    const idx17 = aShort[rt.game.bTeam]?.[17] ?? 0;
     const d1 = (dense[id] ?? 0) - (dense[idx17] ?? 0);
     const d2 = (dense[UNIT_Y + id] ?? 0) - (dense[UNIT_Y + idx17] ?? 0);
     if (d1 >= -4 && d1 <= 4 && d2 >= -4 && d2 <= 4) {

@@ -1,3 +1,4 @@
+import { mirroredWorkplace, siteApproaches } from "./ConstructionAccess";
 import type { LegacyRuntimeState } from "../../core/LegacyRuntimeState";
 import { LegacyGameState } from "../../core/LegacyGameState";
 import { stepLegacyClassCReset } from "../../platform/LegacyResourceTables";
@@ -41,7 +42,7 @@ import { markLegacySpatialRecord, markLegacySpatialRect } from "./LegacySpatialR
 import { stepLegacyAuxiliaryMode4 } from "./LegacyAuxiliaryMode4";
 import { stepLegacyPathE, type LegacyPathEInput } from "./LegacyPathE";
 import { resetLegacyAM, stepLegacyAOMap, stepLegacyMapEntry, type LegacyAOMapState, type LegacyAPPrefixInput } from "../../ui/LegacyStateMachine";
-import { ANIMAL_HP, ANIMAL_KIND, ANIMAL_X, ANIMAL_Y, BLD_HP, BLD_KIND, BLD_X, BLD_Y, RES_KIND, RES_X, RES_Y, UNIT_DIRECTION, UNIT_HP, UNIT_MODE, UNIT_SLOT, UNIT_SPEED, UNIT_Y } from "../../core/DenseLayout";
+import { ANIMAL_HP, ANIMAL_KIND, ANIMAL_X, ANIMAL_Y, BLD_HP, BLD_KIND, BLD_X, BLD_Y, RES_KIND, RES_X, RES_Y, UNIT_DIRECTION, UNIT_HP, UNIT_MODE, UNIT_SLOT, UNIT_SPEED, UNIT_TARGET_X, UNIT_TARGET_Y, UNIT_Y } from "../../core/DenseLayout";
 import { LEGACY_SPATIAL_LAYER_INDEX, toJavaByte } from "../../core/LegacyRuntimeState";
 import { runSubsystemN, stepSubsystemOLower, subsystemB, subsystemG, subsystemNOrchestrator, subsystemPrivateO, subsystemTenSlotAllocate, subsystemTenSlotReleaseEntity } from "../tribe/TribeRuntime";
 import { changeEntityType, entityCourtship, placeEntity, selectEntityTypeAfterQ, stepEntityCoordinateUpdate } from "../units/UnitRuntime";
@@ -55,6 +56,7 @@ import { stepStateMapEntry } from "../../ui/UiRuntime";
 /** Raw f.a(int,int,int,boolean) footprint availability check. */
 export function canPlaceFootprint(rt: LegacyRuntimeState, map: Int8Array[], x: number, y: number, type: number, requireTerrainClass: boolean): boolean {
   return canPlaceLegacyFootprint({
+    symmetricSites: !!rt.duel,
     map,
     packedBytes: rt.packedBytes,
     packedOffsets: rt.packedOffsets,
@@ -474,6 +476,28 @@ export function runPathTables(rt: LegacyRuntimeState, mode: number, entityId: nu
 
 /** `private void b(int,int)` (#333) for entity `id` -- LegacyNearestCandidateSearch.ts. */
 export function nearestCandidate(rt: LegacyRuntimeState, id: number, arg1: number, arg2: number): void {
+  if (rt.duel && mirroredWorkplace(arg1)) {
+    const e = rt.denseState;
+    let best = Infinity;
+    let waiting = true;
+    for (const {dx,dy,facing} of siteApproaches(rt,arg1,id>50)) {
+      const x = e[BLD_X+arg2]+dx, y = e[BLD_Y+arg2]+dy;
+      const cell = rt.gridC[y]?.[x];
+      // If every position is busy, wait on a valid approach instead of
+      // defaulting to slot zero, which may lie inside a neighbouring building.
+      if (cell === undefined || (cell < 0 && cell !== -128)) continue;
+      const busy = cell !== 0 && cell !== id;
+      const distance = (x-e[id])**2 + (y-e[UNIT_Y+id])**2;
+      if (busy && !waiting) continue;
+      if (busy === waiting && distance >= best) continue;
+      best = distance;
+      waiting = busy;
+      e[UNIT_TARGET_X+id] = x;
+      e[UNIT_TARGET_Y+id] = y;
+      e[4040+id] = facing;
+    }
+    if (best < Infinity) return;
+  }
   findLegacyNearestCandidate({
     state: rt.denseState,
     id,
@@ -512,6 +536,7 @@ export function buildingPlacementOptions(rt: LegacyRuntimeState) {
   const runtime = rt;
   return {
     auxiliaryIndex: 0,
+    symmetricSites: !!rt.duel,
     // See LegacyEntityPlacement.ts's own docblock (qCounter/qByte) for the frameS/qByte/qCounter bug fix.
     get frameS() { return g.cSInt; },
     get qByte() { return g.mission; },
@@ -593,6 +618,7 @@ export function stepBuildingEconomy(rt: LegacyRuntimeState): void {
       onRecordCompletion: (record) => rt.completeEntityRecord(record),
     }),
     onAa: () => stepLegacySubsystemAa({
+      bothHuman: !!rt.duel,
       ...common,
       cycleLengths,
       onAb: (worker) => stepLegacySubsystemAb({
@@ -621,7 +647,8 @@ export function stepBuildingEconomy(rt: LegacyRuntimeState): void {
       rt.placeEntity(rt.gridC, team, type, x, y, 1, true, replaced, rt.buildingPlacementOptions());
     },
     onEnqueueEffect: (record, mode) => enqueueLegacyEffectSlot(rt.mainArrays.e, record, mode),
-    onAe: () => stepLegacySubsystemAe({
+    // Duel construction uses only workers ordered by the player.
+    onAe: rt.duel ? () => {} : () => stepLegacySubsystemAe({
       ...common,
       gridC: rt.gridC,
       fN: g.callToArmsActive,

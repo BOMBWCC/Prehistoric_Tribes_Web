@@ -1,7 +1,7 @@
 import type { Graphics } from "../platform/Graphics";
 import type { LegacyRuntimeState } from "../core/LegacyRuntimeState";
 import { T_BUILDING } from "../core/DataTables";
-import { BLD_HP, BLD_KIND, BLD_MAX_HP, BLD_OWNER, BLD_WORK, BLD_X, BLD_Y, UNIT_SELECTION, UNIT_DIRECTION, UNIT_FLAGS, UNIT_MELEE_SKILL, UNIT_MODE, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_RANGED_SKILL, UNIT_SCOUT_SKILL, UNIT_SPEED, UNIT_TYPE } from "../core/DenseLayout";
+import { UNIT_HP, UNIT_MAX_HP, BLD_HP, BLD_KIND, BLD_MAX_HP, BLD_OWNER, BLD_WORK, BLD_X, BLD_Y, UNIT_SELECTION, UNIT_DIRECTION, UNIT_FLAGS, UNIT_MELEE_SKILL, UNIT_MODE, UNIT_OFFSET_X, UNIT_OFFSET_Y, UNIT_RANGED_SKILL, UNIT_SCOUT_SKILL, UNIT_SPEED, UNIT_TYPE } from "../core/DenseLayout";
 import { stepLegacyEntityAction, type LegacyEntityActionState } from "./LegacyEntityAction";
 import { stepLegacySpriteLayerLoop } from "./LegacySpriteLayerLoop";
 import { stepLegacySpriteLayerPredicateA, stepLegacySpriteLayerPredicateB } from "./LegacySpriteLayerPredicates";
@@ -149,6 +149,7 @@ export function personOps(rt: LegacyRuntimeState, id: number, x: number, y: numb
         sFlag: g.cameraSFlag, ao, ap, vByte: g.loopMode, Y: state.Y, aq: state.aq, ar: state.ar, as: state.as,
         at: state.at, frameLayoutAq: g.frameLayoutAq, kByte: g.kByte, cWByte: hover, FByte: g.selectionGroup,
         touchSelected: touch ? selected : undefined,
+        duelDamage: !!rt.duel && e[UNIT_HP+id] < e[UNIT_MAX_HP+id],
         entityFocusFlag: g.entityFocusFlag, viewportOriginK: g.cameraRow, scrollA: g.cursorRow,
         viewportOriginI: g.cameraColumn, scrollY: g.cursorColumn, XByte: touch ? 0 : g.unitInBuilding, zAfCursorVFlag: g.zAfCursorVFlag,
         // The original roster parks a green cross on its first adult. Touch
@@ -322,7 +323,7 @@ function effectsIn(rt: LegacyRuntimeState, w: Window, touchCursor: boolean, deta
   // f.u() negative branch, section 3: the "!" (sub-record 40) on our own building that takes
   // workers, or a camp / hut ... site still being built.
   if (!g.cameraSFlag) {
-    for (let id = 1; id <= 30; id += 1) {
+    for (let id = 1; id <= (rt.duel ? 60 : 30); id += 1) {
       const column = e[BLD_X + id] ?? 0;
       const row = e[BLD_Y + id] ?? 0;
       if (rt.gridC[row]?.[column] !== -id) continue; // not on the map
@@ -334,7 +335,7 @@ function effectsIn(rt: LegacyRuntimeState, w: Window, touchCursor: boolean, deta
       if (kind >= 22) continue;
       const work = e[BLD_WORK + id] ?? 0;
       const type = rt.packedBytes[(rt.packedOffsets[T_BUILDING] ?? 0) + 156 + kind] ?? 0;
-      if ((type !== -1 || work === 1 || work === 2) && (e[BLD_OWNER + id] ?? 0) === 0) {
+      if (id <= 30 && (type !== -1 || work === 1 || work === 2) && (e[BLD_OWNER + id] ?? 0) === 0) {
         effects.push({ op: "effect", index: 40, x: column * 22 + width * 11 - 11, y: row * 16 + height * 8 - 8, phase: g.animPhase });
       }
       buildingBar(rt, id, effects, touchCursor);
@@ -443,7 +444,7 @@ function buildingBar(rt: LegacyRuntimeState, id: number, ops: Op[], touch: boole
   const work = e[BLD_WORK + id] ?? 0;
   const table = rt.packedOffsets[T_BUILDING] ?? 0;
   const selected = pickedBuilding(rt, touch) === id;
-  const shown = (hp > 0 && (selected || Math.trunc(maxHp / 2) > hp)) || work === 1 || work === 2 || kind >= 12;
+  const shown = (hp > 0 && (selected || (rt.duel ? hp < maxHp : Math.trunc(maxHp / 2) > hp))) || work === 1 || work === 2 || kind >= 12;
   if (!shown) return;
   const width = rt.packedBytes[table + 104 + kind] ?? 0;
   const frame = Math.trunc(maxHp / 80) + 6;
@@ -452,7 +453,7 @@ function buildingBar(rt: LegacyRuntimeState, id: number, ops: Op[], touch: boole
   const y = (e[BLD_Y + id] ?? 0) * 16 - (rt.packedBytes[table + 520 + kind] ?? 0) * 8 - 5;
   ops.push(...barFrame(rt, frame, x + 1, y + 1));
   const color = g.healthBarColorTable[maxHp !== 0 ? Math.trunc(((hp - 1) * 3) / maxHp) : 0] ?? 0;
-  ops.push({ op: "rect", color, x: x + 1, y: y + 1, width: maxHp !== 0 ? Math.trunc((length * hp) / maxHp) : 0, height: 2 });
+  ops.push({ op: "rect", color, x: x + 1, y: y + 1, width: maxHp !== 0 ? Math.max(rt.duel && hp>0 ? 1 : 0, Math.trunc((length * hp) / maxHp)) : 0, height: 2 });
   if (!selected) return;
   const nibbles = legacyEntitySelectionNibble(id, e, rt.packedBytes, rt.packedOffsets);
   const lit = nibbles & 15;

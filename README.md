@@ -17,7 +17,8 @@ On a phone, play in portrait mode. Use **Add to Home Screen** to launch the game
 
 | To | Gesture |
 |---|---|
-| Main menu | Tap the scroll for Campaign, the map with a gear for Custom, or the information stone for an icon guide and game credits. |
+| Main menu | Tap the scroll for Campaign, the map with a gear for Custom, the villagers marked 2 for a friend room, or the information stone for the icon guide and credits. |
+| Play with a friend | Create a room and share the invite link or six-digit code. Both players tap Ready. The host should keep the tab active. Closing or reloading it ends the match. |
 | Start a game | If a save exists, tap the play arrow to continue or the plus sign to start over. One spear means Easy and three mean Hard. |
 | Explore | Drag the map with one finger. Pinch to zoom. Tap the horn and choose **Mini map**, then swipe sideways. The green frame marks your current view. |
 | Select a group | Hold the map until the ring fills, drag a box and lift to select. While dragging, tap × with a second finger or pinch to zoom to keep your previous selection. Tap × on the panel to clear a finished selection. |
@@ -37,7 +38,9 @@ On a phone, play in portrait mode. Use **Add to Home Screen** to launch the game
 | Hand out a weapon | With no selection, tap a weapon in the store, tap an adult and confirm with ✓ or go back with ×. Workers resume their jobs. Idle villagers return to where they started. |
 | Training and healing | Villagers leave if the gym, range or PIA centre is full. Patients queue in arrival order at a sanctuary with a shaman. |
 
-Open **Menu → Help** during a game for 25 pages in four chapters, in English and Simplified Chinese. Pages 12 and 13 explain settings and villager icons. Choose a topic at the top or page through the guide.
+Friend rooms use [PeerServer Cloud](https://peerjs.com/server/cloud) for signaling and STUN for address discovery. Match data travels directly between the two browsers over WebRTC. Share invites only with people you trust, as a direct connection can reveal network addresses to the other player. There is no TURN relay. If the connection fails, try a different network.
+
+In single-player mode, open **Menu → Help** during a game for 25 pages in four chapters, in English and Simplified Chinese. Pages 12 and 13 explain settings and villager icons. Choose a topic at the top or page through the guide.
 
 ## Run it locally
 

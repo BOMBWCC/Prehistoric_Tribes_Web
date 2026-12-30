@@ -65,6 +65,7 @@ export type LegacySubsystemEntityRegenInput = {
   readonly gridC: readonly Int8Array[];
   readonly entityId: number;
   readonly team: number;
+  readonly duel?: boolean;
   readonly frame: number;
   readonly randomRemainder: (mask: number, divisor: number) => number;
   /** f.q:B (#211), tracked elsewhere in this port as `game.mission`; forwarded to `r()`. */
@@ -110,7 +111,7 @@ export function stepLegacySubsystemEntityRegen(input: LegacySubsystemEntityRegen
   // CORRECTED 2026-09-15: the port returned true here, so r() (hunger and
   // tiredness) only ran on birthdays.
   // Pacing.childGrowth: a child (under 12) needs fewer counter steps per year; adults as before.
-  const yearSteps = team === 0 ? 125 : 50;
+  const yearSteps = team === 0 || input.duel ? 125 : 50;
   const need = (state[UNIT_AGE + id] ?? 0) < 12 ? Math.round(yearSteps / Pacing.childGrowth) : yearSteps;
   if ((state[6666 + id] ?? 0) >= need) {
     if (!stepBirthday(input)) return false;

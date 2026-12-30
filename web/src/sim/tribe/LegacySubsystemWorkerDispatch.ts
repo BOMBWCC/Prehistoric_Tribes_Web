@@ -1,3 +1,4 @@
+import { T_BUILDING } from "../../core/DataTables";
 import { BLD_HP, BLD_KIND, BLD_OWNER, BLD_PLANNED_KIND, BLD_WORKERS, UNIT_FLAGS, UNIT_MODE, UNIT_ORDER, UNIT_TIMER, UNIT_TYPE, UNIT_Y } from "../../core/DenseLayout";
 /**
  * Exact `private int a(int)` (#281), bytecode/b-javap.txt line 45448,
@@ -37,6 +38,7 @@ export type LegacySubsystemWorkerDispatchInput = {
    * new armourer's work kind 3535 stayed 0.
    */
   readonly fields: { v: number };
+  readonly duelStock?: Int16Array;
   /** f.a:[[[B -- [team][10][12]. */
   readonly aRows: readonly (readonly Int8Array[])[];
   /** f.b:[[[B -- [team][5][30]. */
@@ -66,6 +68,13 @@ export function stepLegacySubsystemWorkerDispatch(input: LegacySubsystemWorkerDi
     let aO = 0;
     while (aO < 10 && (row[aO] ?? 0) <= 0) aO += 1;
     if (aO === 10) continue;
+    // Wait at the forge while supplies are short. The store still checks and
+    // charges the actual price on arrival, even if another worker got there first.
+    const stock = input.duelStock;
+    if (stock && aO <= 5) {
+      const cost = (row: number) => table(T_BUILDING, row*26 + 12 + aO);
+      if (stock[2] < cost(10) || stock[3] < cost(11) || stock[4] < cost(12)) continue;
+    }
     input.onChangeType(v, table(86, aO));
     startWork(v);
     row[10] = aO;

@@ -19,8 +19,8 @@ const score = new Int16Array(SIDE * SIDE);
 
 // A moving villager may still be waiting for their first turn to plan a route. Anticipate
 // their departure only when following them, never on the very next step or at the endpoint.
-function movingAhead(e: Int8Array, other: number, x: number, y: number, dx: number, dy: number): boolean {
-  if (other < 1 || other > 50 || e[UNIT_ORDER + other] !== 1) return false;
+function movingAhead(e: Int8Array, id: number, other: number, x: number, y: number, dx: number, dy: number): boolean {
+  if (other < 1 || other > 100 || (other > 50) !== (id > 50) || e[UNIT_ORDER + other] !== 1) return false;
   const tx = e[UNIT_TARGET_X + other] - x;
   const ty = e[UNIT_TARGET_Y + other] - y;
   return tx * dx + ty * dy > 0;
@@ -46,7 +46,8 @@ function removeBuilderLoops(xs: Int8Array, ys: Int8Array, length: number): numbe
  * the original route intact. Actual movement still checks the next tile and reserves it as usual. */
 export function shortenVillagerRoute(rt: LegacyRuntimeState, id: number, length: number): number {
   const { game, denseState: e, gridC } = rt;
-  if (length < 3 || game.bTeam !== 0 || id < 1 || id > 50 || e[UNIT_AGE + id] < 12) return length;
+  const team = rt.duel && id > 50 ? 1 : 0;
+  if (length < 3 || game.bTeam !== team || id < 1 || id > 50+team*50 || e[UNIT_AGE + id] < 12) return length;
   const type = e[UNIT_TYPE + id];
   if ((type === 0 || type === 1 || type === 5 || type === 6) && length <= LIMIT) {
     return approachEnemy(rt, id, length);
@@ -105,9 +106,10 @@ export function shortenVillagerRoute(rt: LegacyRuntimeState, id: number, length:
 function approachEnemy(rt: LegacyRuntimeState, id: number, length: number): number {
   const { denseState: e, gridC, packedBytes: bytes, packedOffsets: offsets } = rt;
   const enemy = e[UNIT_RECORD + id];
-  if (enemy <= 50 || enemy > 100 || e[UNIT_HP + enemy] <= 0 || e[UNIT_ORDER + id] > 1) return length;
+  if (enemy < 1 || enemy > 100 || (enemy > 50) === (id > 50) || e[UNIT_HP + enemy] <= 0 || e[UNIT_ORDER + id] > 1) return length;
   const tx = e[enemy], ty = e[UNIT_Y + enemy], sx = e[id], sy = e[UNIT_Y + id];
-  if (gridC[ty]?.[tx] !== enemy || rt.occupancyClass(tx, ty) !== 0) return length;
+  const side = id > 50 ? 1 : 0;
+  if (gridC[ty]?.[tx] !== enemy || (rt.duel ? !rt.duel.visible[side].has(ty*64+tx) : rt.occupancyClass(tx, ty) !== 0)) return length;
   const range = rt.subsystemArrays.bField8;
   const speed = e[UNIT_SPEED + id] - e[7777 + id];
   if (range < 1 || range > 10 || speed < 2 || speed > 8) return length;
@@ -123,7 +125,7 @@ function approachEnemy(rt: LegacyRuntimeState, id: number, length: number): numb
   // approaches ahead of later arrivals without reserving any terrain.
   let taken: Set<number> | undefined;
   const data = { state: e, packedBytes: bytes, packedOffsets: offsets, shortTableB: rt.saveOffsets };
-  for (let other = 1; other <= 50; other++) {
+  for (let other = 1+side*50; other <= 50+side*50; other++) {
     if (other === id || e[UNIT_RECORD + other] !== enemy || e[UNIT_HP + other] <= 0 || e[UNIT_ORDER + other] > 1) continue;
     const t = e[UNIT_TYPE + other];
     if (range === 1 ? t !== 0 && t !== 1 : t !== 5 && t !== 6) continue;
@@ -183,7 +185,7 @@ function refineRoute(
 export function chooseDeliveryStore(rt: LegacyRuntimeState, id: number, preferred: number, stores: readonly number[]): number {
   const e = rt.denseState;
   const type = e[UNIT_TYPE + id];
-  if (id < 1 || id > 50 || e[UNIT_AGE + id] < 12 || (type !== 21 && type !== 24) ||
+  if (id < 1 || id > (rt.duel ? 100 : 50) || e[UNIT_AGE + id] < 12 || (type !== 21 && type !== 24) ||
       e[UNIT_CARRY_AMOUNT + id] <= 0 || rt.packedBytes[rt.packedOffsets[28] + type] !== 83) return preferred;
   const speed = e[UNIT_SPEED + id] - e[7777 + id];
   if (speed < 2 || speed > 8) return preferred;
@@ -227,6 +229,7 @@ function findLocalGoal(
 ): number {
   const { game, denseState: e, gridC } = rt;
   const sx = e[id], sy = e[UNIT_Y + id];
+  const explored = rt.duel?.explored[id > 50 ? 1 : 0];
   best.fill(0);
   const open = [ORIGIN];
   score[ORIGIN] = remaining(sx, sy);
@@ -248,10 +251,11 @@ function findLocalGoal(
       const nx = sx + next % SIDE - CENTER, ny = sy + Math.floor(next / SIDE) - CENTER;
       if (nx < 0 || ny < 0 || nx >= game.mapWidth || ny >= game.mapHeight ||
           Math.abs(nx - sx) > LIMIT || Math.abs(ny - sy) > LIMIT) continue;
-      if (!((rt.mainArrays.aInt[0][nx >> 5][ny] >>> (nx & 31)) & 1)) continue;
+      if (explored ? !explored.has(ny * game.mapWidth + nx)
+        : !((rt.mainArrays.aInt[0][nx >> 5][ny] >>> (nx & 31)) & 1)) continue;
       if ((d & 1) && gridC[y][nx] && gridC[ny][x]) continue;
       const occupant = gridC[ny][nx];
-      if (occupant && (cell === ORIGIN || !movingAhead(e, occupant, nx, ny, nx - x, ny - y))) continue;
+      if (occupant && (cell === ORIGIN || !movingAhead(e, id, occupant, nx, ny, nx - x, ny - y))) continue;
       const value = walked + (d & 1 ? diagonal : straight) + (occupant ? straight : 0);
       if (best[next] && best[next] <= value) continue;
       const estimate = value + remaining(nx, ny);

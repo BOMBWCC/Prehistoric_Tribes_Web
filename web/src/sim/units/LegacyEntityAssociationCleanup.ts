@@ -47,6 +47,7 @@ export type LegacyEntityAssociationCleanupInput = {
   /** f.q:B (#211). */
   readonly fQ: number;
   readonly mapWidth: number;
+  readonly rotateIdleExit?: boolean;
   readonly mapHeight: number;
   /** b(byte) (#341). */
   readonly onRecordWorkerLevel: (record: number) => void;
@@ -150,11 +151,13 @@ export function stepLegacyEntityAssociationCleanup(input: LegacyEntityAssociatio
   const type = state[UNIT_TYPE + id] ?? 0;
   if (table(160, type) === 69 && type < 109) {
     if (!input.onNeeds()) {
+      // After leaving a mirrored workplace, rotate the idle destination too.
+      const direction = input.rotateIdleExit ? -1 : 1;
       input.onGate(
         1,
         21,
-        clamp((state[id] ?? 0) - 3 + input.randomRemainder(255, 6), 0, input.mapWidth - 1),
-        clamp((state[UNIT_Y + id] ?? 0) - 3 + input.randomRemainder(255, 6), 0, input.mapHeight - 1),
+        clamp((state[id] ?? 0) + direction * (input.randomRemainder(255, 6) - 3), 0, input.mapWidth - 1),
+        clamp((state[UNIT_Y + id] ?? 0) + direction * (input.randomRemainder(255, 6) - 3), 0, input.mapHeight - 1),
       );
       input.onQ();
     }

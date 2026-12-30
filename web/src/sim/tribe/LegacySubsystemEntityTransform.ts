@@ -71,6 +71,8 @@ export type LegacySubsystemEntityTransformArrays = {
   /** b:[S] (#132), this port's saveOffsets -- the dense-stride table. */
   readonly saveOffsets: Int16Array;
   /** f.a:[[[I] (#72 via a:Lf;) -- mainArrays.aInt, the 2-layer vision bitmap. */
+  /** Practice attacks use the acting seat's current view, including scouts. */
+  readonly duelSight?: ReadonlySet<number>;
   readonly visibilityBits: readonly (readonly Int32Array[])[];
   /** k:[B] (#196), game.subsystemKBytes -- e(III)'s own scratch array. */
   readonly k: Int8Array;
@@ -182,7 +184,10 @@ export function stepLegacySubsystemEntityTransformC(
     return (packed >> (x & 31)) & 1;
   };
 
-  if (arg3 === 0 && visionBit(0) === 0) {
+  const hostile = cell > 0 && cell <= 100 ? Number(cell>50)!==arg3
+    : cell < 0 && cell >= -60 && Number(cell < -30)!==arg3;
+  const useSight = hostile && arrays.duelSight;
+  if (useSight ? !useSight.has(y*64+x) : arg3 === 0 && visionBit(0) === 0) {
     stepLegacySubsystemEntityTransformE(arrays, 0, 0, arg3);
   } else {
     for (let af = 0; af < 7; af += 1) {
@@ -191,7 +196,7 @@ export function stepLegacySubsystemEntityTransformC(
       const high = packedBytes[(packedOffsets[89] ?? 0) + 7 + af] ?? 0;
       if (cell > high) continue;
 
-      if (arg3 === 0 && af === 1 && visionBit(1) === 0) {
+      if (!useSight && arg3 === 0 && af === 1 && visionBit(1) === 0) {
         stepLegacySubsystemEntityTransformE(arrays, 0, 0, arg3);
       } else {
         stepLegacySubsystemEntityTransformE(arrays, cell, af, arg3);

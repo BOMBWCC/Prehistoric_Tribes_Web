@@ -20,6 +20,7 @@ import { T_BUILDING, T_TYPE_JOB } from "../../core/DataTables";
  *    type 56/76/77/78.
  */
 export type LegacySubsystemAaInput = {
+  readonly bothHuman?: boolean;
   readonly state: Int8Array;
   readonly packedBytes: Int8Array;
   readonly packedOffsets: Int16Array;
@@ -50,7 +51,7 @@ export function stepLegacySubsystemAa(input: LegacySubsystemAaInput): void {
     }
 
     if (s.z >= 12 && (state[BLD_HP + v] ?? 0) >= table(T_BUILDING, 182 + (state[BLD_PLANNED_KIND + v] ?? 0))) {
-      if (s.u === 0) {
+      if (s.u === 0 || input.bothHuman) {
         state[UNIT_TYPE + w] = 87;
         state[UNIT_ORDER + w] = 3;
       } else if (s.u === 1) {

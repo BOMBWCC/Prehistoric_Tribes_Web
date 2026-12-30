@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc -p duel && vite build",
     "preview": "vite preview",
     "oracle": "node scripts/oracle-all.mjs",
     "test": "node scripts/test-all.mjs",
@@ -356,7 +356,21 @@
     "export-art": "node scripts/export-art.mjs",
     "catalog": "node scripts/make-catalog.mjs",
     "scenarios": "node tests/run.mjs",
-    "pacing": "node tests/pacing.mjs"
+    "pacing": "node tests/pacing.mjs",
+    "duel": "node duel/server.mjs",
+    "test:duel:p2p": "tsc -p duel && node duel/direct-test.mjs",
+    "build:duel": "tsc -p duel && node duel/server.mjs --build",
+    "start:duel": "node duel/host.mjs",
+    "test:duel:host": "npm run build:duel && node duel/host-test.mjs",
+    "duel:lan": "node duel/server.mjs --lan",
+    "bench:duel:endurance": "node --expose-gc duel/endurance.mjs",
+    "bench:duel": "node --expose-gc duel/benchmark.mjs",
+    "test:duel:wire": "tsc -p duel && node duel/wire-test.mjs",
+    "test:duel:bandwidth": "node duel/bandwidth-test.mjs",
+    "test:duel:network": "node duel/network-test.mjs",
+    "test:duel:ios": "node duel/ios/test.mjs",
+    "test:rooms": "tsc -p duel && node duel/room-test.mjs",
+    "test:duel": "tsc -p duel && node duel/test.mjs"
   },
   "devDependencies": {
     "playwright": "^1.64.1",
@@ -364,6 +378,9 @@
     "vite": "^6.0.7"
   },
   "dependencies": {
-    "pixi.js": "8.22.0"
+    "eventemitter3": "5.0.4",
+    "peerjs": "1.5.5",
+    "pixi.js": "8.22.0",
+    "ws": "^8.23.4"
   }
 }

@@ -336,6 +336,12 @@ type StateCommandBag = {
 type RtArgs<F> = F extends (rt: LegacyRuntimeState, ...args: infer A) => unknown ? A : never;
 
 export class LegacyRuntimeState {
+  /** A second human owns the other tribe. Never inferred from the mission or a save. */
+  readonly duel?: { fighting?: boolean; visible: [Set<number>, Set<number>]; explored: [Set<number>, Set<number>]; workerRolls: Map<number, LegacyRandom> };
+  constructor(mode: "single" | "duel" = "single") {
+    if (mode === "duel") this.duel = { visible: [new Set(), new Set()], explored: [new Set(), new Set()], workerRolls: new Map() };
+  }
+
   /** Installed by the web controls. Raw keypad replays can run without it. */
   touchMap?: import("../TouchMap").TouchMap;
   readonly renderTargets = new LegacyRenderTargets();
@@ -1028,6 +1034,7 @@ export class LegacyRuntimeState {
     id: number,
     onOccupantCheck?: (cellValue: number) => boolean,
     skipPockets?: boolean,
+    preferOrigin?: boolean,
   ): boolean {
     const game = this.game;
     const queue = this.auxiliaryQueueState;
@@ -1049,6 +1056,8 @@ export class LegacyRuntimeState {
       entityB: this.subsystemArrays.bField8,
       ae: this.subsystemArrays.bField105,
       skipPockets,
+      preferOrigin,
+      initialStep: preferOrigin && id > 50 ? -1 : 1,
       onOccupantCheck,
       onO: () => stepLegacySubsystemBVoidO({
         state: this.denseState,
@@ -1161,6 +1170,20 @@ export class LegacyRuntimeState {
   entityModeValue(...args: RtArgs<typeof entityModeValue>): ReturnType<typeof entityModeValue> { return entityModeValue(this, ...args); }
 
   placeEntity(...args: RtArgs<typeof placeEntity>): ReturnType<typeof placeEntity> { return placeEntity(this, ...args); }
+
+  // Corresponding workers get independent, identically seeded streams. Only their own
+  // actions advance a stream. Extra trips must not consume skill rolls.
+  workerRandomRemainder(id: number, purpose: "skill" | "animation" | "forge" | "exit" | "growth" | "trainingSlot", mask: number, divisor: number): number {
+    if (!this.duel) return this.randomRemainder(mask, divisor);
+    const offset = { skill:0, animation:100, forge:200, exit:300, growth:400, trainingSlot:500 }[purpose];
+    const key = offset + id;
+    let random = this.duel.workerRolls.get(key);
+    if (!random) {
+      random = new LegacyRandom(offset + (id > 50 ? id - 50 : id));
+      this.duel.workerRolls.set(key, random);
+    }
+    return legacyRandomRemainder(random, mask, divisor);
+  }
 
   /** Exact f.a(int,int) RNG helper; caller supplies the original mask/divisor. */
   randomRemainder(mask: number, divisor: number): number {
@@ -1524,7 +1547,7 @@ export class LegacyRuntimeState {
    */
   entityCostInput(v: number) {
     return {
-      finishEmptyPickup: !!this.touchMap && this.game.bTeam === 0,
+      finishEmptyPickup: !!this.touchMap && (this.game.bTeam === 0 || !!this.duel),
       state: this.denseState,
       packedBytes: this.packedBytes,
       packedOffsets: this.packedOffsets,

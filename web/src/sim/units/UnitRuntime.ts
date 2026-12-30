@@ -51,7 +51,7 @@ import { stepLegacySpriteLayerLoop } from "../../render/LegacySpriteLayerLoop";
 import { stepLegacySpriteLayerPredicateA, stepLegacySpriteLayerPredicateB } from "../../render/LegacySpriteLayerPredicates";
 import { stepLegacyEntityOverlayDraw } from "../../render/LegacyEntityOverlayDraw";
 import { enterChiefSelection, stepLegacyAp, stepLegacyAj } from "../../ui/LegacyStateMachine";
-import { BLD_HP, BLD_KIND, BLD_OWNER, BLD_WORK, BLD_WORKER_HEAD, BLD_X, BLD_Y, UNIT_NAME, UNIT_NEXT_WORKER } from "../../core/DenseLayout";
+import { BLD_HP, BLD_KIND, BLD_OWNER, BLD_WORK, BLD_WORKER_HEAD, BLD_X, BLD_Y, UNIT_NAME, UNIT_NEXT_WORKER, UNIT_JOB_TYPE, UNIT_TYPE, UNIT_RECORD } from "../../core/DenseLayout";
 import { villagerName } from "../../story/StoryData";
 import { liveView } from "../../core/LegacyRuntimeState";
 import { stepSubsystemAnFor, stepSubsystemP, subsystemB, subsystemBBoolean, subsystemD, subsystemEntityAAlert, subsystemEntityJTrigger, subsystemEntityTransform, subsystemG, subsystemH, subsystemMarkerRescan, subsystemMarkerScan, subsystemPrivateO, subsystemRecordRecovery, subsystemTenSlotRelease, subsystemTenSlotReleaseEntity } from "../tribe/TribeRuntime";
@@ -198,7 +198,12 @@ export function stepEntityIUpdate(rt: LegacyRuntimeState, id: number, argument: 
         return { get C() { return arrays.bField10; }, set C(value: number) { arrays.bField10 = value; } };
       })(),
       onRecordCompletion: (record) => rt.completeEntityRecord(record),
-      onReroll: () => { raw.x = rt.randomRemainder(0xffffff, 100); },
+      onReroll: () => {
+        const type = rt.denseState[UNIT_TYPE + id];
+        raw.x = rt.duel && (rt.denseState[UNIT_JOB_TYPE + id] === 58 || type === 58 || type === 77 || type === 56 || type === 76 || type === 78)
+          ? rt.workerRandomRemainder(id, "animation", 0xffffff, 100)
+          : rt.randomRemainder(0xffffff, 100);
+      },
     }),
     // offset 198: b.a(int,byte) (#275), the real entity type change.
     onChangeType: (targetId, type) => { rt.changeEntityType(targetId, type); },
@@ -227,6 +232,7 @@ export function stepEntityIUpdate(rt: LegacyRuntimeState, id: number, argument: 
     // private boolean b(int) (#345) with z()/g() -- LegacyEntityModeSelect.ts.
     // It writes H:I/y:I, which the rest of i(int) reads through `raw`.
     onBInt: (value) => stepLegacyEntityModeSelect({
+      protectWorkers: !!rt.duel,
       state: rt.denseState,
       packedBytes: rt.packedBytes,
       packedOffsets: rt.packedOffsets,
@@ -471,7 +477,8 @@ export function gainEntitySlotSkills(rt: LegacyRuntimeState, id: number, kind: n
     packedOffsets: rt.packedOffsets,
     saveOffsets: rt.saveOffsets,
     id,
-    randomRemainder: (mask, divisor) => rt.randomRemainder(mask, divisor),
+    randomRemainder: (mask, divisor) => rt.duel && (kind === 0 || (kind >= 12 && kind <= 19))
+      ? rt.workerRandomRemainder(id, kind === 0 ? "forge" : "skill", mask, divisor) : rt.randomRemainder(mask, divisor),
   }, kind, level);
 }
 
@@ -843,6 +850,7 @@ export function entityAp(rt: LegacyRuntimeState, id: number): void {
     onChangeType: (target, type) => { rt.changeEntityType(target, type); },
     onN: () => rt.stepSubsystemN(id, game.bTeam),
     onWorkerDispatch: (target) => stepLegacySubsystemWorkerDispatch({
+      duelStock: rt.duel ? rt.mainArrays.aShort[rt.game.bTeam] : undefined,
       state: rt.denseState,
       fields: liveView<{ v: number }>(rt.game, { v: "bUnit" }),
       packedBytes: rt.packedBytes,
@@ -907,6 +915,7 @@ export function entityStrikeGate(rt: LegacyRuntimeState,
     k: game.subsystemKBytes,
     v,
     chief: rt.mainArrays.aShort[0]?.[17] ?? 0,
+    duelChief: rt.duel ? rt.mainArrays.aShort[p3]?.[17] ?? 0 : undefined,
     dShort: arrays.dShort,
     cHitPoints: rt.resourceTables.rowFByte,
     // f.ag:Z (#108) has no producer anywhere in rt port yet; false is
@@ -927,6 +936,7 @@ export function entityStrikeGate(rt: LegacyRuntimeState,
       packedOffsets: rt.packedOffsets,
       saveOffsets: rt.saveOffsets,
       visibilityBits: rt.mainArrays.aInt,
+      duelSight: rt.duel?.visible[arg3],
       k: game.subsystemKBytes,
     }, v, cx, cy, arg3, arg4),
     onMarkerRescan: (rx, ry, range) => subsystemMarkerRescan(rt, v, rx, ry, range),
@@ -964,7 +974,8 @@ export function entityMoveCancel(rt: LegacyRuntimeState, id: number): void {
       packedBytes: rt.packedBytes,
       packedOffsets: rt.packedOffsets,
       entityId,
-      randomRemainder: (mask, divisor) => rt.randomRemainder(mask, divisor),
+      randomRemainder: (mask, divisor) => rt.duel && [1,5,9].includes(rt.denseState[BLD_KIND+rt.denseState[UNIT_RECORD+entityId]])
+        ? rt.workerRandomRemainder(entityId,"trainingSlot",mask,divisor) : rt.randomRemainder(mask,divisor),
       fields: liveView<{ x: number; y: number }>(rt.game, { x: "subsystemX", y: "subsystemY" }),
       owners: rt.subsystemArrays.i,
     }),

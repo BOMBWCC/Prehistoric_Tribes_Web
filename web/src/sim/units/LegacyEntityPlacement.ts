@@ -4,6 +4,7 @@ import { T_BUILDING, T_BUILDING_MAX_LEVEL } from "../../core/DataTables";
 
 /** Raw port of f.a(byte,int,int,int,int,boolean,int). */
 export type LegacyEntityPlacementInput = {
+  readonly symmetricSites?: boolean;
   readonly state: Int8Array;
   readonly map: Int8Array[];
   readonly packedBytes: Int8Array;
@@ -70,6 +71,7 @@ export function placeLegacyEntity(
     mapWidth: input.mapWidth,
     mapHeight: input.mapHeight,
     occupancyClass: input.occupancyClass,
+    symmetricSites: input.symmetricSites,
   }, x, y, type, !specialPlacement)) return -2;
 
   if (type >= 20 && type <= 22) {

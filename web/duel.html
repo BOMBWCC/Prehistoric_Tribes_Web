@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <link rel="icon" href="./favicon.png">
+    <title>Prehistoric Tribes</title>
+  </head>
+  <body>
+    <main id="app">
+      <div id="cover">
+        <img class="start-bg" src="hd/menu/bg-menu.jpg" alt="">
+        <img class="start-logo" src="hd/menu/logo.webp" alt="">
+      </div>
+      <a id="friends-entry" class="room-action" hidden><img src="hd/ui/cmd-villagers.webp" alt=""><span></span></a>
+      <svg class="box-arc" viewBox="0 0 100 60" hidden>
+        <path class="track" d="M 14 50 A 42 42 0 0 1 86 50"/>
+        <path class="fill" d="M 14 50 A 42 42 0 0 1 86 50" pathLength="100"/>
+      </svg>
+      <div id="receipt" class="hud-action-icon" hidden><img alt=""><span></span></div>
+      <div class="hud-ghost" hidden><i class="patch"></i><img alt="" draggable="false"></div>
+      <div class="hud">
+        <button class="hud-build-button" hidden><img class="up" src="hd/ui/build-a.webp" alt=""><img class="down" src="hd/ui/build-b.webp" alt=""></button>
+        <div class="hud-sheet" id="build" hidden>
+          <img class="deco bottom" src="hd/ui/deco-grass.webp" alt="">
+          <img class="deco top" src="hd/ui/deco-vine.webp" alt="">
+          <div class="hud-sheet-list"></div>
+          <button class="hud-sheet-close"><img src="hd/ui/btn-x.webp" alt=""></button>
+          <button class="hud-sheet-tick" hidden><img src="hd/ui/btn-tick.webp" alt=""></button>
+        </div>
+        <div class="hud-sheet" id="training" hidden>
+          <img class="deco bottom" src="hd/ui/deco-grass.webp" alt="">
+          <img class="deco top" src="hd/ui/deco-vine.webp" alt="">
+          <div class="hud-sheet-row"></div>
+          <button class="hud-sheet-close"><img src="hd/ui/btn-x.webp" alt=""></button>
+        </div>
+        <div class="hud-sheet" id="weapons" hidden>
+          <img class="deco bottom" src="hd/ui/deco-grass.webp" alt="">
+          <img class="deco top" src="hd/ui/deco-vine.webp" alt="">
+          <div class="hud-sheet-row"></div>
+          <button class="hud-sheet-close"><img src="hd/ui/btn-x.webp" alt=""></button>
+          <button class="hud-sheet-tick" hidden><img src="hd/ui/btn-tick.webp" alt=""></button>
+        </div>
+        <div class="hud-bar" hidden>
+          <img class="hud-bar-bg" src="hd/ui/bar-bg.webp" alt="">
+          <img class="hud-bar-deco left" src="hd/ui/deco-top-left.webp" alt="">
+          <img class="hud-bar-deco right" src="hd/ui/deco-top-right.webp" alt="">
+          <div class="hud-count"><img src="hd/ui/cmd-villagers.webp" alt=""><span id="seat"></span></div>
+          <div class="hud-count"><img src="hd/ui/icon-food.webp" alt=""><span id="food"></span></div>
+          <div class="hud-count"><img src="hd/ui/icon-wood.webp" alt=""><span id="wood"></span></div>
+          <div class="hud-count"><img src="hd/ui/icon-stone.webp" alt=""><span id="stone"></span></div>
+          <div class="hud-count"><img src="hd/ui/icon-bones.webp" alt=""><span id="bones"></span></div>
+        </div>
+        <div class="hud-squads" hidden></div>
+        <div class="hud-sheet" id="squad" hidden>
+          <img class="deco bottom" src="hd/ui/deco-grass.webp" alt="">
+          <img class="deco top" src="hd/ui/deco-vine.webp" alt="">
+          <div class="hud-sheet-row hud-group"></div>
+          <div class="hud-sheet-confirm hud-squad-question" hidden></div>
+          <button class="hud-sheet-close"><img src="hd/ui/btn-x.webp" alt=""></button>
+          <button class="hud-sheet-tick" hidden><img src="hd/ui/btn-tick.webp" alt=""></button>
+        </div>
+        <button id="focus" hidden><img src="hd/ui/pt-chief.webp" alt=""><span id="load"></span></button>
+        <output id="message" hidden></output>
+      </div>
+    </main>
+    <section id="friends" class="story-hud" hidden>
+      <img class="story-picture" src="hd/menu/bg-menu.jpg" alt="">
+      <div class="end-box">
+        <img class="room-logo" src="hd/menu/logo.webp" alt="">
+        <div class="end-score room-panel">
+          <h1></h1>
+          <div id="room-home">
+            <button id="host" class="room-action"><img src="hd/ui/ub-hut.webp" alt=""><span></span></button>
+            <form id="join-form">
+              <input id="room-input" inputmode="numeric" enterkeyhint="go" autocomplete="off" type="text" maxlength="6">
+              <button id="join"><img src="hd/ui/btn-next.webp" alt=""></button>
+            </form>
+          </div>
+          <div id="room-wait" hidden>
+            <div id="room-number"></div>
+            <button id="invite" class="room-action"><img src="hd/ui/cmd-horn.webp" alt=""><span></span></button>
+            <input id="invite-url" readonly hidden>
+            <div id="room-players">
+              <div><img src="hd/ui/pt-chief.webp" alt=""><img src="hd/ui/digit-1.webp" alt="1"><img src="hd/ui/btn-tick.webp" alt=""></div>
+              <div><img src="hd/ui/pt-chief.webp" alt=""><img src="hd/ui/digit-2.webp" alt="2"><img src="hd/ui/btn-tick.webp" alt=""></div>
+            </div>
+            <button id="ready" class="room-action"><img src="hd/ui/btn-tick.webp" alt=""><span></span></button>
+          </div>
+          <output id="room-status" aria-live="polite"></output>
+          <button id="leave-lobby"><img src="hd/ui/btn-x.webp" alt=""></button>
+        </div>
+      </div>
+    </section>
+    <output id="room-net" hidden></output>
+    <button id="room-exit" hidden><img src="hd/ui/glyph-quit.webp" alt=""></button>
+    <dialog id="exit-check">
+      <p></p>
+      <div class="start-choices">
+        <button id="stay"><img src="hd/ui/btn-x.webp" alt=""></button>
+        <button id="leave-match"><img src="hd/ui/btn-tick.webp" alt=""></button>
+      </div>
+    </dialog>
+    <section id="outcome" class="story-hud" data-kind="score" role="dialog" aria-modal="true" aria-labelledby="verdict" tabindex="-1" hidden>
+      <img class="story-picture" src="hd/menu/bg-menu.jpg" alt="">
+      <div class="end-box">
+        <header>
+          <div class="end-badge"></div>
+          <h1 id="verdict"></h1>
+        </header>
+        <div class="end-score" role="table">
+          <div class="end-row head" role="row">
+            <div class="tribe" role="columnheader"></div>
+            <span class="end-caption" role="columnheader" aria-live="polite"></span>
+            <div class="tribe" role="columnheader"></div>
+          </div>
+        </div>
+        <button id="replay" type="button"><span></span><img src="hd/ui/btn-tick.webp" alt=""></button>
+      </div>
+    </section>
+    <script type="module" src="/duel/client.ts"></script>
+  </body>
+</html>

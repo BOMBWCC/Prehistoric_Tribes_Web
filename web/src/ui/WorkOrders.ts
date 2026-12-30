@@ -32,8 +32,12 @@ export function siteCrew(rt: LegacyRuntimeState, site: number) {
   const capacity = rt.packedBytes[table + (e[BLD_LEVEL + site] - 1) * 26 + kind];
   const finished = e[BLD_HP + site] >= rt.packedBytes[table + 182 + e[BLD_PLANNED_KIND + site]];
   const crew = new Set<number>();
-  for (let id = 1; id <= 50; id++) {
+  const base = site > 30 ? 50 : 0;
+  for (let id = base+1; id <= base+50; id++) {
     if (e[UNIT_HP + id] <= 0) continue;
+    // A failed material pickup leaves a stale owner and home on the site.
+    // Duel workers have no automatic recruitment pass to wake them up.
+    if (rt.duel && e[UNIT_ORDER + id] === 0 && [69,83,84].includes(e[UNIT_TYPE + id])) continue;
     const ordered = e[UNIT_ORDER + id] === 2 && e[UNIT_WORK_TARGET + id] === -site;
     const inbound = e[UNIT_TYPE + id] === 77 && e[UNIT_RECORD + id] === site;
     const builder = (e[UNIT_JOB_TYPE + id] === 56 || e[UNIT_JOB_TYPE + id] === 78)

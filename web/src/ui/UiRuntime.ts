@@ -1112,7 +1112,7 @@ export function stepLegacyA2(rt: LegacyRuntimeState, target: number, source: num
     return;
   }
 
-  if (classifyLegacyNegativeEntity(source) === 0 && (dense[BLD_KIND - source] ?? 0) === 6) {
+  if (!rt.duel && classifyLegacyNegativeEntity(source) === 0 && (dense[BLD_KIND - source] ?? 0) === 6) {
     rt.runSelectionFlagsRefresh(true, false, true, false);
     g.qCounter = -source;
     g.barMode = 2;
@@ -1158,7 +1158,7 @@ export function stepLegacyA2(rt: LegacyRuntimeState, target: number, source: num
   // The old attack location doubles as an idle fighter's return point. A new
   // ground order must replace it even when the order arrives mid-stride.
   const type = dense[UNIT_TYPE + target];
-  if (order && source === 0 && target >= 1 && target <= 50 && dense[UNIT_JOB_TYPE + target] === 69 &&
+  if (order && source === 0 && target >= 1 && target <= (rt.duel ? 100 : 50) && dense[UNIT_JOB_TYPE + target] === 69 &&
       (type === 0 || type === 1 || type === 5 || type === 6) && !g.callToArmsActive && !g.formUpActive) {
     dense[UNIT_HOME_X + target] = x;
     dense[UNIT_HOME_Y + target] = y;

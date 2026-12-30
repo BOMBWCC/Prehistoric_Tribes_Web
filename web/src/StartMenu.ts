@@ -12,7 +12,7 @@ import type { WideScreen } from "./WideScreen";
  * original sits on its main menu (Q 0). After loading, apply the chosen rows directly and let
  * the game loop handle map entry, saved games and the opening story.
  *
- * - main: CAMPAIGN, CUSTOM, ABOUT (no back button);
+ * - main: CAMPAIGN, CUSTOM, FRIEND ROOM, ABOUT (no back button);
  * - CAMPAIGN / CUSTOM: CONTINUE / NEW GAME when that mode has a save, else straight on; NEW GAME asks
  *   the original's "... will be lost! continue?" (YES / NO); then EASY / HARD; custom then the map;
  *   custom is open from the start (user 2026-11-03; the original wanted the tutorial passed first);
@@ -135,6 +135,7 @@ export function attachStartMenu(
   const options = {
     campaign: ["start.campaign", "menu-scroll"],
     custom: ["start.custom", "cmd-map", "glyph-settings"],
+    friends: ["duel.friends", "cmd-villagers", "digit-2"],
     about: ["start.about", "menu-info"],
     continue: ["start.continue", "glyph-save", "resume-arrow"],
     newgame: ["start.newgame", "cmd-map", "squad-plus"],
@@ -198,7 +199,7 @@ export function attachStartMenu(
     title.textContent = ui("start.about");
     const legend = document.createElement("div");
     legend.className = "start-legend";
-    for (const key of ["campaign", "custom", "continue", "newgame"] as const) {
+    for (const key of ["campaign", "custom", "friends", "continue", "newgame"] as const) {
       const entry = document.createElement("span");
       entry.innerHTML = glyph(key);
       entry.append(ui(options[key][0]));
@@ -268,6 +269,7 @@ export function attachStartMenu(
     if (next === "main") layer.append(group("start-options",
       item("campaign", () => choose(false)),
       item("custom", () => choose(true)),
+      item("friends", () => location.assign("./duel.html")),
       item("about", () => go("about")),
     ));
     else if (next === "mode") layer.append(group("start-options", item("continue", () => start(true)), item("newgame", () => go("question"))));

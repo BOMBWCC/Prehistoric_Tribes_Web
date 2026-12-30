@@ -1,6 +1,8 @@
+import { siteApproaches } from "./ConstructionAccess";
 import { T_BUILDING } from "../../core/DataTables";
 /** Raw port of f.a(int x, int y, int type, boolean requireTerrainClass). */
 export type LegacyFootprintCheckInput = {
+  readonly symmetricSites?: boolean;
   readonly map: Int8Array[];
   readonly packedBytes: Int8Array;
   readonly packedOffsets: Int16Array;
@@ -52,6 +54,9 @@ export function canPlaceLegacyFootprint(
   // Not in the original (BUG-061): at least one of the cells its workers stand on (up to 3, tables
   // 20/22/23, as `LegacyNearestCandidateSearch.ts` picks them) must be on the map and free of fixed
   // obstacles and buildings (cell >= 0); otherwise its builders stand beside it for ever.
+  if (input.symmetricSites && type >= 12 && type <= 19) {
+    return available && siteApproaches(input,type,false).some(({dx,dy}) => input.map[y+dy]?.[x+dx] >= 0);
+  }
   const workCells = input.packedBytes[input.packedOffsets[20] + type];
   let reachable = workCells <= 0;
   for (let i = 0; i < workCells && !reachable; i += 1) {
